@@ -91,6 +91,10 @@ import {
 } from "../composerDraftStore";
 import * as Schema from "effect/Schema";
 import { threadHasStarted } from "../lib/chatThreadActions";
+import {
+  TYPE_TO_FOCUS_EDITABLE_SELECTOR,
+  TYPE_TO_FOCUS_INTERACTIVE_SELECTOR,
+} from "./chat/composerFocusRedirect";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentThreadDetails } from "../state/threads";
 import {
@@ -1247,6 +1251,15 @@ export function hasServerAcknowledgedLocalDispatch(input: {
   );
 }
 
+/** A press on one of these chose its own focus target, e.g. a menu that takes focus a frame later. */
+export function isFocusTakingPressTarget(target: Pick<Element, "closest">): boolean {
+  return (
+    target.closest(
+      `${TYPE_TO_FOCUS_EDITABLE_SELECTOR},${TYPE_TO_FOCUS_INTERACTIVE_SELECTOR},[tabindex]:not([tabindex="-1"]),[aria-haspopup]`,
+    ) !== null
+  );
+}
+
 // Window return puts the caret in the composer unless focus or a selection is deliberate: a text field,
 // terminal, dialog, menu, popup, region with its own keys, area or sidebar row reached from the keyboard,
 // or selected text the composer would clear. The selection menu counts: Cite's shortcut moves focus there
@@ -1256,7 +1269,9 @@ export function shouldRefocusComposerOnWindowFocus(
     | (Pick<Element, "tagName" | "closest" | "getAttribute"> & { isContentEditable?: boolean })
     | null,
   selection: Pick<Selection, "isCollapsed"> | null,
+  pressedFocusTakingTarget: boolean,
 ): boolean {
+  if (pressedFocusTakingTarget) return false;
   if (selection !== null && !selection.isCollapsed) return false;
   if (activeElement === null || activeElement.tagName === "BODY") return true;
   if (
