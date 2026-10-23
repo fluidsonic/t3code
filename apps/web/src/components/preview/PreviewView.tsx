@@ -18,7 +18,6 @@ import type {
 import {
   FILL_PREVIEW_VIEWPORT,
   DEFAULT_PREVIEW_ZOOM_FACTOR,
-  PREVIEW_ZOOM_LEVELS,
   type PreviewAdjustInput,
 } from "@t3tools/contracts/preview";
 import { previewStreamDownloadUrl } from "@t3tools/client-runtime/preview/server-browser-stream";
@@ -49,12 +48,7 @@ import { ensureLocalApi } from "~/localApi";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { getClientSettings } from "~/hooks/useSettings";
 import { textDirection } from "~/textDirection";
-import {
-  previewNavStatus,
-  rememberPreviewUrl,
-  updatePreviewServerSnapshot,
-  useThreadPreviewState,
-} from "~/previewStateStore";
+import { previewNavStatus, rememberPreviewUrl, useThreadPreviewState } from "~/previewStateStore";
 import {
   resolveDiscoveredServerUrl,
   resolveExternalServerUrl,
@@ -84,6 +78,7 @@ import { isHiddenFromPanel } from "./agentOpenedPreviews";
 import { closePreviewSession } from "./closePreviewSession";
 import { openPreviewSession } from "./openPreviewSession";
 import { showPreviewPopup } from "./showPreviewPopup";
+import { adjustServerPreviewTab, zoomPreviewTab } from "./previewTabZoom";
 import { PreviewChromeRow } from "./PreviewChromeRow";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
@@ -242,7 +237,6 @@ export function PreviewView({
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const serverBrowser = useEnvironmentSupportsServerBrowser(threadRef.environmentId);
   const desktopLoadsLoopback = useDesktopLoadsLoopback(threadRef.environmentId);
-  const adjust = useAtomCommand(previewEnvironment.adjust, "preview appearance or zoom");
 
   usePreviewSession(threadRef);
 
@@ -425,38 +419,10 @@ export function PreviewView({
   };
 
   const adjustServerTab = async (change: Omit<PreviewAdjustInput, "threadId" | "tabId">) => {
-    if (!tabId) return;
-    const result = await adjust({
-      environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, tabId, ...change },
-    });
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: gt`Unable to change the browser tab`,
-        description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-      });
-      return;
-    }
-    updatePreviewServerSnapshot(threadRef, result.value);
+    if (tabId) await adjustServerPreviewTab(threadRef, tabId, change);
   };
 
   const serverZoomFactor = snapshot?.zoomFactor ?? DEFAULT_PREVIEW_ZOOM_FACTOR;
-  const stepServerZoom = (direction: -1 | 0 | 1) => {
-    const index = PREVIEW_ZOOM_LEVELS.indexOf(serverZoomFactor);
-    const next =
-      direction === 0
-        ? DEFAULT_PREVIEW_ZOOM_FACTOR
-        : PREVIEW_ZOOM_LEVELS[
-            Math.min(
-              Math.max((index < 0 ? 7 : index) + direction, 0),
-              PREVIEW_ZOOM_LEVELS.length - 1,
-            )
-          ]!;
-    if (next !== serverZoomFactor) void adjustServerTab({ zoomFactor: next });
-  };
-
   const canFindInPage =
     previewBridge !== null &&
     runtimeTabId !== null &&
@@ -478,20 +444,21 @@ export function PreviewView({
     if (runtimeTabId) focusPreviewPage(runtimeTabId);
   };
 
-  const handleZoomIn = () => {
-    if (serverOwnsRendering) stepServerZoom(1);
-    else if (previewBridge && runtimeTabId) void previewBridge.zoomIn(runtimeTabId);
+  const zoom = (direction: -1 | 0 | 1) => {
+    if (!tabId || !runtimeTabId) return;
+    zoomPreviewTab(
+      {
+        threadRef,
+        tabId,
+        runtimeTabId,
+        serverZoomFactor: serverOwnsRendering ? serverZoomFactor : null,
+      },
+      direction,
+    );
   };
-
-  const handleZoomOut = () => {
-    if (serverOwnsRendering) stepServerZoom(-1);
-    else if (previewBridge && runtimeTabId) void previewBridge.zoomOut(runtimeTabId);
-  };
-
-  const handleResetZoom = () => {
-    if (serverOwnsRendering) stepServerZoom(0);
-    else if (previewBridge && runtimeTabId) void previewBridge.resetZoom(runtimeTabId);
-  };
+  const handleZoomIn = () => zoom(1);
+  const handleZoomOut = () => zoom(-1);
+  const handleResetZoom = () => zoom(0);
 
   const handleToggleDeviceToolbar = () => {
     if (!runtimeTabId || !tabId) return;
