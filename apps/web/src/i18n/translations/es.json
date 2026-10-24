@@ -13159,5 +13159,8 @@
   "236911500e5aff7c": "Los agentes esperan una y otra vez mientras el sistema libera memoria.",
   "81aafe06d7fede9a": "Donde T3 Code guarda sus datos y worktrees",
   "9429f8ff8866edac": "CPU",
-  "79a21371b8db96da": "El trabajo espera una CPU libre o el disco, así que los agentes van lentos."
+  "79a21371b8db96da": "El trabajo espera una CPU libre o el disco, así que los agentes van lentos.",
+  "e7fb4bcd4c70fd94": "Esta página se ha bloqueado.",
+  "4fc063fef1780a63": "Esta página se ha bloqueado",
+  "67fc00623dd5fcb9": "Recárgala en la aplicación de escritorio."
 }
