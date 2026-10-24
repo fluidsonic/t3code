@@ -64,6 +64,15 @@ export class DesktopBrowserChannel extends Context.Service<
     ) => Effect.Effect<void>;
     /** Never fails. A failed write means a broken channel; the next backend starts with no turns. */
     readonly turn: (threadId: string, active: boolean) => Effect.Effect<void>;
+    /** Reloads the page, which revives one whose renderer crashed. */
+    readonly reload: (key: DesktopTabKey) => Effect.Effect<void>;
+    /** The desktop sees a crash first; `null` means a reload brought the page back. */
+    readonly crashes: Stream.Stream<{
+      readonly key: DesktopTabKey;
+      readonly message: string | null;
+    }>;
+    /** The message of the tab's latest crash that no reload revived yet. */
+    readonly crashOf: (key: DesktopTabKey) => string | undefined;
   }
 >()("t3/preview/DesktopBrowserChannel") {}
 
@@ -78,6 +87,8 @@ export const makeFromInput = Effect.fn("DesktopBrowserChannel.makeFromInput")(fu
   const recordingTabs = new Set<string>();
   const shownReports = yield* PubSub.unbounded<string>();
   const loadFailures = new Map<string, PreviewAutomationLoadError>();
+  const crashes = yield* PubSub.unbounded<{ key: DesktopTabKey; message: string | null }>();
+  const crashedTabs = new Map<string, string>();
   const inbound = new Map<string, Queue.Queue<string>>();
   const writeLock = yield* Semaphore.make(1);
 
@@ -119,6 +130,7 @@ export const makeFromInput = Effect.fn("DesktopBrowserChannel.makeFromInput")(fu
           shownTabs.delete(id);
           recordingTabs.delete(id);
           loadFailures.delete(id);
+          crashedTabs.delete(id);
           const queue = inbound.get(id);
           return (queue ? Queue.shutdown(queue) : Effect.void).pipe(
             Effect.andThen(PubSub.publish(changes, { key, attached: false })),
@@ -131,6 +143,10 @@ export const makeFromInput = Effect.fn("DesktopBrowserChannel.makeFromInput")(fu
           if (event.recording) recordingTabs.add(id);
           else recordingTabs.delete(id);
           return Effect.void;
+        case "crash":
+          if (event.message === null) crashedTabs.delete(id);
+          else crashedTabs.set(id, event.message);
+          return PubSub.publish(crashes, { key, message: event.message });
       }
     }),
     Effect.catchCause((cause) => Effect.logWarning("desktop browser channel stopped", { cause })),
@@ -139,6 +155,7 @@ export const makeFromInput = Effect.fn("DesktopBrowserChannel.makeFromInput")(fu
         shownTabs.clear();
         recordingTabs.clear();
         loadFailures.clear();
+        crashedTabs.clear();
       }),
     ),
     Effect.forkScoped,
@@ -264,6 +281,11 @@ export const makeFromInput = Effect.fn("DesktopBrowserChannel.makeFromInput")(fu
     viewerSize: Effect.fn("DesktopBrowserChannel.viewerSize")(function (key, size) {
       return command({ type: "viewerSize", ...key, size });
     }),
+    reload: Effect.fn("DesktopBrowserChannel.reload")(function (key) {
+      return command({ type: "reload", ...key });
+    }),
+    crashes: Stream.fromPubSub(crashes),
+    crashOf: (key) => crashedTabs.get(keyOf(key)),
   });
 });
 
@@ -301,6 +323,11 @@ const make = Effect.gen(function* () {
         return Effect.succeed(false);
       }),
       loadFailure: () => undefined,
+      reload: Effect.fn("DesktopBrowserChannel.reload")(function () {
+        return Effect.void;
+      }),
+      crashes: Stream.empty,
+      crashOf: () => undefined,
     });
   }
 
