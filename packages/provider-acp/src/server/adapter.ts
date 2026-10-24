@@ -8394,7 +8394,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             parentItemId: null,
             ordinal,
             status: "waiting",
-            title: null,
+            title: parsed.title ?? null,
             startedAt: now,
             completedAt: null,
             updatedAt: now,
