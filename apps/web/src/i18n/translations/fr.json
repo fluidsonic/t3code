@@ -13295,5 +13295,8 @@
   "987dc6b9898eff50": "Exécution du workflow",
   "cc33fdbe7deb587e": "Sélectionnez d’abord une exécution",
   "e3588d60727537d6": "Impossible de déplacer le message en file d’attente vers le stash",
-  "4cc9772e657ae667": "Le message est toujours en file d’attente."
+  "4cc9772e657ae667": "Le message est toujours en file d’attente.",
+  "e7fb4bcd4c70fd94": "Cette page a planté.",
+  "4fc063fef1780a63": "Cette page a planté",
+  "67fc00623dd5fcb9": "Rechargez-la dans l’application de bureau."
 }
