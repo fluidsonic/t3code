@@ -13227,5 +13227,8 @@
   "9a0d4e2bbb72187d": "Para tomar un bloque, pulsa Espacio o Intro. Muévelo con las flechas, suéltalo con Espacio o Intro y cancela con Escape.",
   "e4ed2fe1630d8098": "{item} está sobre {target}.",
   "b0fd34adb523d69c": "{item} se soltó en {target}.",
-  "f8dbc1bf18416476": "{item} vuelve a su lugar."
+  "f8dbc1bf18416476": "{item} vuelve a su lugar.",
+  "e7fb4bcd4c70fd94": "Esta página se ha bloqueado.",
+  "4fc063fef1780a63": "Esta página se ha bloqueado",
+  "67fc00623dd5fcb9": "Recárgala en la aplicación de escritorio."
 }
