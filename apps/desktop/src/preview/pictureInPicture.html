@@ -27,14 +27,30 @@
         user-select: none;
         -webkit-user-drag: none;
       }
+      p {
+        margin: 16px;
+        color: #aaa;
+        font:
+          13px system-ui,
+          sans-serif;
+        text-align: center;
+      }
     </style>
   </head>
   <body>
     <img id="preview-frame" alt="Live browser preview" />
+    <p id="preview-crashed" hidden>This page crashed. Reload it in T3 Code.</p>
     <script>
       const frame = document.getElementById("preview-frame");
+      const crashed = document.getElementById("preview-crashed");
       window.previewPictureInPicture.onFrame((next) => {
         frame.src = "data:image/jpeg;base64," + next.data;
+        frame.hidden = false;
+        crashed.hidden = true;
+      });
+      window.previewPictureInPicture.onCrashed(() => {
+        frame.hidden = true;
+        crashed.hidden = false;
       });
     </script>
   </body>
