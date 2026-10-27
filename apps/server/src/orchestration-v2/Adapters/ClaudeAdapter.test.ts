@@ -38,6 +38,7 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProviderThread,
+  type ResolvedProviderInstanceEnvironment,
   ProviderDriverKind,
   ProviderSessionId,
   ProviderTurnId,
@@ -86,6 +87,7 @@ import { attachmentRelativePath } from "../../attachmentStore.ts";
 import { agentTools } from "../../mcp/resolveAgentTools.ts";
 import { StdioRoutes } from "../../mcp/StdioMcp.ts";
 import { prepareClaudeStdio } from "./ClaudeStdio.ts";
+import * as ServerConfig from "../../config.ts";
 import { EnvironmentToolkit } from "../../mcp/toolkits/environment/tools.ts";
 import { HtmlToolkit } from "../../mcp/toolkits/html/tools.ts";
 import { MessageToolkit } from "../../mcp/toolkits/message/tools.ts";
@@ -11933,4 +11935,50 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
       }).pipe(Effect.provide(layerAdapterTest)),
     );
   });
+});
+
+describe("ClaudeAdapter artifact tools", () => {
+  const openedArtifactEnvironment = Effect.fn("openedArtifactEnvironment")(function* (
+    environment: ResolvedProviderInstanceEnvironment,
+  ) {
+    const fake = yield* makeFakeClaudeQueryRunner({ sessionId: NATIVE_SESSION });
+    const adapter = yield* ClaudeAdapter.createClaudeAdapter(
+      {
+        instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
+        displayName: undefined,
+        environment,
+        enabled: true,
+        config: DEFAULT_CLAUDE_SETTINGS,
+      },
+      {},
+    ).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          fake.layer,
+          ProviderInstallationGate.layer,
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-claude-artifact-" }),
+        ),
+      ),
+      Effect.provideService(HostProcess.Environment, { PATH: "/bin" }),
+    );
+    const harness = yield* AdapterHarness.open(adapter, {
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
+    });
+    const thread = yield* harness.ensureThread();
+    yield* thread.startTurn("hello");
+    return fake.controller.latestOptions()?.env?.CLAUDE_CODE_ARTIFACT;
+  });
+
+  it.effect("turns Claude Code's Artifact tools on unless the instance sets them", () =>
+    Effect.gen(function* () {
+      assert.equal(yield* openedArtifactEnvironment([]), "1");
+      assert.equal(
+        yield* openedArtifactEnvironment([
+          { name: "CLAUDE_CODE_ARTIFACT", value: "0", sensitive: false },
+        ]),
+        "0",
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
 });
