@@ -341,6 +341,20 @@ describe("serializeRenderedMarkdownFragment", () => {
     ).toEqual([["a", href, label]]);
   });
 
+  it.each([
+    ["its own text node", [new FakeText("\n"), new FakeText("Marc")]],
+    ["the next line's text", [new FakeText("\nMarc")]],
+  ])("copies a line break as one newline when the source newline is %s", (_, after) => {
+    const paragraph = new FakeElement("P").append(
+      new FakeText("Stay healthy"),
+      new FakeElement("BR"),
+      ...after,
+    );
+    expect(
+      serializeRenderedMarkdownFragment(asNode(new FakeElement("DIV").append(paragraph))),
+    ).toBe("Stay healthy\nMarc");
+  });
+
   it("copies a command and the prose after it as shown, without code fences", () => {
     const container = new FakeElement("DIV").append(
       renderedCodeBlock(["printf 'hello\\n'"]),
