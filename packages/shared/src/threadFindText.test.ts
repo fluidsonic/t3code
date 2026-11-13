@@ -50,12 +50,25 @@ it("tells apart same-named files cited in a footnote's continuation paragraph", 
   ]);
 });
 
+it("keeps single line breaks in streaming and final assistant prose", () => {
+  for (const streaming of [true, false]) {
+    expect(
+      searchableMessageSegments({
+        role: "assistant",
+        text: "Stay healthy 🌱\nMarc",
+        streaming,
+      })?.map((segment) => segment.trim()),
+    ).toEqual(["Stay healthy 🌱", "Marc"]);
+  }
+});
+
 it("searches displayed prose and file-chip labels without hidden paths", () => {
   expect(
     assistantSegments("[important description](/tmp/actual.ts). `/tmp/inline-example.ts:42`"),
   ).toEqual(["important description. inline-example.ts · L42"]);
   expect(assistantSegments("[important\ndescription](/tmp/actual.ts)")).toEqual([
-    "important description",
+    "important",
+    " description",
   ]);
   expect(
     assistantSegments(
@@ -229,4 +242,9 @@ it("searches skill chip labels inside table cells as the chat renders them", () 
       { name: "design", displayName: "Design" },
     ]),
   ).toEqual(["Design", "Use Design"]);
+});
+
+it("keeps carriage-return soft line breaks outside code blocks", () => {
+  expect(assistantSegments("First\rsecond")).toEqual(["First", " second"]);
+  expect(assistantSegments("```text\nFirst\rsecond\n```")).toEqual(["First\rsecond\n"]);
 });
