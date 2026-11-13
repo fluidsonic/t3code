@@ -211,7 +211,6 @@
     "./paletteSearchCopy": "./src/paletteSearchCopy.ts",
     "./markdownTaskEdits": "./src/markdownTaskEdits.ts",
     "./threadFindBlockTags": "./src/threadFindBlockTags.ts",
-    "./assistantInsights": "./src/assistantInsights.ts",
     "./hostRequest": "./src/hostRequest.ts",
     "./turnFoldReplies": "./src/turnFoldReplies.ts"
   },
