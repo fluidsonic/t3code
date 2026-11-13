@@ -490,8 +490,12 @@ const startsLine = (node: Node) =>
 
 function serializeChildren(node: Node, inTableCell = false): string {
   let out = "";
+  let afterBreak = false;
   for (const child of node.childNodes) {
-    const next = serializeNode(child, inTableCell);
+    const serialized = serializeNode(child, inTableCell);
+    // Rendered Markdown keeps the source newline after a <br>, which the browser hides.
+    const next =
+      afterBreak && child.nodeType === Node.TEXT_NODE ? serialized.replace(/^\n/, "") : serialized;
     if (next && out && !out.endsWith("\n") && startsLine(child)) out += "\n\n";
     // Text ending in an unescaped `!` would turn a following link into an image.
     if ((next.startsWith("[") || next.startsWith(`${CODE_BOUNDARY}[`)) && out.endsWith("!")) {
@@ -500,6 +504,7 @@ function serializeChildren(node: Node, inTableCell = false): string {
       if (backslashes % 2 === 0) out = out.slice(0, -1) + "\\!";
     }
     out += next;
+    afterBreak = child.nodeType === Node.ELEMENT_NODE && (child as Element).tagName === "BR";
   }
   return out;
 }
