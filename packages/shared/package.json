@@ -736,10 +736,6 @@
       "types": "./src/threadFindBlockTags.ts",
       "import": "./src/threadFindBlockTags.ts"
     },
-    "./assistantInsights": {
-      "types": "./src/assistantInsights.ts",
-      "import": "./src/assistantInsights.ts"
-    },
     "./hostRequest": {
       "types": "./src/hostRequest.ts",
       "import": "./src/hostRequest.ts"
