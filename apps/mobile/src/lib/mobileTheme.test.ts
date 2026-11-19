@@ -12,6 +12,7 @@ import {
   readGeneratedMobileThemeVariables,
 } from "./mobileTheme.test-support";
 import { getMobileThemeRuntimeVariables } from "./mobileThemeVariables";
+import { createNativeComposerTheme } from "./nativeComposerTheme";
 
 import {
   createMobileThemeVariables,
@@ -42,6 +43,16 @@ function contrastRatio(first: string, second: string): number {
 }
 
 describe("mobile themes", () => {
+  it.each(["light", "dark"] as const)(
+    "gives the native command prefix opaque colors in %s",
+    (appearance) => {
+      const theme = createNativeComposerTheme(getMobileThemeVariables("t3-code", appearance));
+      expect(theme.shellPrefixFill).toMatch(/^#[\da-f]{6}$/);
+      expect(theme.shellPrefixText).toMatch(/^#[\da-f]{6}$/);
+      expect(theme.shellPrefixText).not.toBe(theme.shellPrefixFill);
+    },
+  );
+
   it("declares every runtime theme variable in the static stylesheet", () => {
     const generatedVariables = createMobileThemeVariables(T3_CHAT_THEME.colors, "light");
     expect(Object.keys(readDefaultMobileThemeVariables("light")).sort()).toEqual(
