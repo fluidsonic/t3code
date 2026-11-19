@@ -18,6 +18,7 @@ import {
   replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
+import { shellCommandFromMessageText } from "@t3tools/shared/shellCommand";
 import {
   parseGoalCommand,
   type ChatAttachment as ContractChatAttachment,
@@ -55,6 +56,7 @@ import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
 import { trimMessageText } from "@t3tools/shared/model";
 import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
+import { ShellCommandText } from "./ShellCommandText";
 import { Button, InlineButton } from "../ui/button";
 import { Kbd, KbdGroup } from "../ui/kbd";
 import { toastManager } from "../ui/toast";
@@ -73,6 +75,7 @@ export interface EditQueuedRunRequest {
   readonly messageId: MessageId;
   readonly text: string;
   readonly attachments: ReadonlyArray<ContractChatAttachment>;
+  readonly shellCommand: boolean;
 }
 
 // A longer queue shows its first messages and a button that shows the rest.
@@ -106,13 +109,15 @@ export function QueuedRunsControl({
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly optimisticMessages: ReadonlyArray<
-    Pick<ChatMessage, "id" | "inputIntent" | "text" | "attachments">
+    Pick<ChatMessage, "id" | "inputIntent" | "text" | "attachments" | "shellCommand">
   >;
   readonly editingRunId: RunId | null;
   readonly isSavingEdit?: boolean;
   /** Set while something else holds the composer, such as an open question. */
   readonly workspaceMissing?: boolean;
   readonly editBlockedReason: string | null;
+  /** Terminal access and the environment's shell commands setting; a queued command needs both. */
+  readonly canEditShellCommands: boolean;
   readonly onEditQueuedRun: (request: EditQueuedRunRequest) => void;
   readonly onCancelEdit: () => void;
   readonly timestampFormat: TimestampFormat;
@@ -162,28 +167,35 @@ export function QueuedRunsControl({
     (message) => message.inputIntent === "queued_turn" && !acknowledgedMessageIds.has(message.id),
   );
   const items = [
-    ...queued.map(({ run, text, attachments, context, message }, serverIndex) => ({
-      key: run.id,
-      message,
-      runId: run.id,
-      messageId: run.userMessageId,
-      startsOwnTurn: queued[serverIndex]!.startsOwnTurn,
-      stopBlocksPromotion: queued[serverIndex]!.stopBlocksPromotion,
-      serverIndex,
-      text,
-      // A guest's message keeps the guest's words; the owner can cancel it, not rewrite it.
-      editable: context?.guest === undefined,
-      attachments,
-      thumbnails: attachments.filter(isImageAttachment).map<ChatImageAttachment>((attachment) => {
-        const previewUrl = queuedImageUrlById.get(attachment.id);
-        return {
-          ...attachment,
-          type: "image",
-          ...(previewUrl ? { previewUrl } : {}),
-        };
+    ...queued.map(
+      (
+        { run, text, attachments, context, message, shellCommand, shellCommandRan },
+        serverIndex,
+      ) => ({
+        key: run.id,
+        message,
+        runId: run.id,
+        messageId: run.userMessageId,
+        startsOwnTurn: queued[serverIndex]!.startsOwnTurn,
+        stopBlocksPromotion: queued[serverIndex]!.stopBlocksPromotion,
+        serverIndex,
+        text,
+        // A guest's message keeps the guest's words; the owner can cancel it, not rewrite it.
+        editable: context?.guest === undefined,
+        shellCommand: shellCommand === true,
+        shellCommandRan: shellCommandRan === true,
+        attachments,
+        thumbnails: attachments.filter(isImageAttachment).map<ChatImageAttachment>((attachment) => {
+          const previewUrl = queuedImageUrlById.get(attachment.id);
+          return {
+            ...attachment,
+            type: "image",
+            ...(previewUrl ? { previewUrl } : {}),
+          };
+        }),
+        pending: false,
       }),
-      pending: false,
-    })),
+    ),
     ...optimisticQueued.map((message) => ({
       key: message.id,
       message: undefined,
@@ -194,6 +206,8 @@ export function QueuedRunsControl({
       serverIndex: null,
       text: message.text,
       editable: true,
+      shellCommand: message.shellCommand === true,
+      shellCommandRan: false,
       attachments: [] as ReadonlyArray<ContractChatAttachment>,
       thumbnails: (message.attachments ?? []).filter(isImageAttachment),
       pending: true,
@@ -254,6 +268,8 @@ export function QueuedRunsControl({
       if (
         !latest ||
         latest.context?.guest !== undefined ||
+        latest.shellCommandRan === true ||
+        (latest.shellCommand === true && !props.canEditShellCommands) ||
         props.editingRunId !== null ||
         props.isSavingEdit === true ||
         props.editBlockedReason !== null ||
@@ -268,6 +284,7 @@ export function QueuedRunsControl({
           messageId: latest.run.userMessageId,
           text: latest.text,
           attachments: latest.attachments,
+          shellCommand: latest.shellCommand === true,
         });
       }
       return true;
@@ -330,13 +347,15 @@ export function QueuedRunsControl({
       </span>
       <ol className="flex flex-col items-end gap-3" id={queueListId}>
         {visibleItems.map((item, position) => {
-          const previewText = isAttachmentOnlyBootstrapPrompt(item.text)
-            ? ""
-            : trimMessageText(
-                composerFileLinksToPlainText(
-                  replaceComposerContextReferences(item.text, (reference) => reference.label),
-                ),
-              );
+          const previewText = item.shellCommand
+            ? shellCommandFromMessageText(item.text)
+            : isAttachmentOnlyBootstrapPrompt(item.text)
+              ? ""
+              : trimMessageText(
+                  composerFileLinksToPlainText(
+                    replaceComposerContextReferences(item.text, (reference) => reference.label),
+                  ),
+                );
           const lastCollapsedRow = collapsible && !showAll && position === visibleItems.length - 1;
           const isEditing = item.runId !== null && item.runId === props.editingRunId;
           // The server decides on the agent's text, and a goal command can stop the turn.
@@ -355,6 +374,7 @@ export function QueuedRunsControl({
                 environmentId={props.environmentId}
                 message={item.message}
                 previewText={previewText}
+                shellCommand={item.shellCommand}
                 thumbnails={item.thumbnails}
                 isEditing={isEditing}
                 timestampFormat={props.timestampFormat}
@@ -473,9 +493,13 @@ export function QueuedRunsControl({
                       render={<span className="flex shrink-0" />}
                       label={
                         props.editBlockedReason ??
-                        (item.serverIndex === queued.length - 1 && props.editShortcutLabel
-                          ? gt`Edit in the composer (${{ shortcut: props.editShortcutLabel }})`
-                          : gt`Edit in the composer`)
+                        (item.shellCommandRan
+                          ? gt`Already ran; the agent's reply is waiting`
+                          : item.shellCommand && !props.canEditShellCommands
+                            ? gt`Shell commands can't be edited here`
+                            : item.serverIndex === queued.length - 1 && props.editShortcutLabel
+                              ? gt`Edit in the composer (${{ shortcut: props.editShortcutLabel }})`
+                              : gt`Edit in the composer`)
                       }
                     >
                       <Button
@@ -487,7 +511,9 @@ export function QueuedRunsControl({
                           !item.editable ||
                           busyRunId !== null ||
                           props.isSavingEdit === true ||
-                          props.editBlockedReason !== null
+                          props.editBlockedReason !== null ||
+                          item.shellCommandRan ||
+                          (item.shellCommand && !props.canEditShellCommands)
                         }
                         onClick={() => {
                           if (item.runId !== null && item.messageId !== null) {
@@ -496,6 +522,7 @@ export function QueuedRunsControl({
                               messageId: item.messageId,
                               text: item.text,
                               attachments: item.attachments,
+                              shellCommand: item.shellCommand,
                             });
                           }
                         }}
@@ -610,6 +637,7 @@ function QueuedMessage(props: {
   readonly environmentId: EnvironmentId;
   readonly message: QueuedRunMessage | undefined;
   readonly previewText: string;
+  readonly shellCommand: boolean;
   readonly thumbnails: ReadonlyArray<ChatImageAttachment>;
   readonly isEditing: boolean;
   readonly timestampFormat: TimestampFormat;
@@ -726,7 +754,13 @@ function QueuedMessage(props: {
             ) : null}
             {/* In full, like a sent turn: a queued message is read before it is sent. */}
             {props.previewText ? (
-              <QueuedMessageText text={props.previewText} environmentId={props.environmentId} />
+              props.shellCommand ? (
+                <p className="whitespace-pre-wrap wrap-anywhere">
+                  <ShellCommandText command={props.previewText} />
+                </p>
+              ) : (
+                <QueuedMessageText text={props.previewText} environmentId={props.environmentId} />
+              )
             ) : null}
           </div>
         ) : null}

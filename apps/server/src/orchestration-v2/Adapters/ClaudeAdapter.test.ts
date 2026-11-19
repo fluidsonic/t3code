@@ -87,6 +87,7 @@ import { agentTools } from "../../mcp/resolveAgentTools.ts";
 import { StdioRoutes } from "../../mcp/StdioMcp.ts";
 import { prepareClaudeStdio } from "./ClaudeStdio.ts";
 import { EnvironmentToolkit } from "../../mcp/toolkits/environment/tools.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import { HtmlToolkit } from "../../mcp/toolkits/html/tools.ts";
 import { MessageToolkit } from "../../mcp/toolkits/message/tools.ts";
 import { OrchestratorToolkit } from "../../mcp/toolkits/orchestrator/tools.ts";
@@ -1125,6 +1126,27 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.deepEqual(logged.settingKeys, ["env", "showThinkingSummaries"]);
     assert.notInclude(encodeJsonString(logged), "secret-claude-token");
     assert.notInclude(encodeJsonString(logged), "secret-settings-key");
+  });
+
+  it("keeps the session's turn-hold hooks beside the subagent device hook", () => {
+    const stop = [{ hooks: [async () => ({})] }];
+    const hooks = ClaudeAdapter.makeClaudeQueryOptions({
+      modelSelection: {
+        instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
+        model: "claude-opus-5-5",
+      },
+      nativeThreadId: "native-thread-claude-turn-hold-hooks",
+      resume: false,
+      cwd: "/workspace",
+      mcpServers: { "t3-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } },
+      deviceToolsAvailable: true,
+      browserToolsAvailable: false,
+      agentFeedback: "off",
+      hooks: { Stop: stop },
+      environment: {},
+    }).hooks;
+    assert.strictEqual(hooks?.Stop, stop);
+    assert.lengthOf(hooks?.SubagentStart ?? [], 1);
   });
 
   it("gives native subagents browser and device blocks only with the corresponding access", async () => {
@@ -11933,4 +11955,36 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
       }).pipe(Effect.provide(layerAdapterTest)),
     );
   });
+});
+
+describe("ClaudeAdapter turn hold", () => {
+  it.effect.each([
+    { enableShellCommands: false, hooks: false },
+    { enableShellCommands: true, hooks: true },
+  ] as const)(
+    "registers the turn-hold hooks only with shell commands on ($enableShellCommands)",
+    ({ enableShellCommands, hooks }) =>
+      Effect.gen(function* () {
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const h = yield* makeClaudeHarness();
+        const turn = yield* h.startTurn("work");
+        assert.equal(h.claude.latestOptions()?.hooks?.PostToolBatch !== undefined, hooks);
+        // Without the hooks nothing can hold the turn, so steered commands interrupt it.
+        if (!hooks) {
+          const providerTurnId = idAllocator.derive.providerTurn({
+            driver: ClaudeAdapter.CLAUDE_PROVIDER,
+            nativeTurnId: `turn:${turn.attemptId}`,
+          });
+          assert.equal(
+            yield* h.runtime.pauseTurn!({ providerThread: turn.providerThread, providerTurnId }),
+            "unsupported",
+          );
+        }
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.merge(layerAdapterTest, ServerSettings.layerTest({ enableShellCommands })),
+        ),
+      ),
+  );
 });

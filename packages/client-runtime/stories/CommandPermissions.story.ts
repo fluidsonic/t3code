@@ -9,6 +9,7 @@ import {
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
   EnvironmentId,
+  ORCHESTRATION_V2_WS_METHODS,
   ScheduledTaskId,
   ThreadId,
   WS_METHODS,
@@ -118,6 +119,20 @@ describe("Spec: Command Permissions and Scope Enforcement", () => {
         "commit_push_pr",
       ] as const;
 
+      const dispatch = { type: "message.dispatch", threadId, text: "ls", attachments: [] };
+      const shellCommandSends = [
+        {
+          method: ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+          message: dispatch,
+          command: { ...dispatch, shellCommand: true },
+        },
+        {
+          method: ORCHESTRATION_V2_WS_METHODS.launchThread,
+          message: { initialMessage: { text: "ls", attachments: [] } },
+          command: { initialMessage: { text: "ls", attachments: [], shellCommand: true } },
+        },
+      ];
+
       return Story.make({ name: "permissions-dynamic-and-legacy-grants", hosts: [target] })(
         Commands.connect(target),
 
@@ -162,6 +177,20 @@ describe("Spec: Command Permissions and Scope Enforcement", () => {
           Commands.expectAllowed(target, WS_METHODS.gitRunStackedAction, {
             input: { actionId: "action", cwd: "/repo", action, threadId },
           }),
+        ),
+
+        // A `! cmd` runs outside any provider sandbox, so it also needs terminal access.
+        Commands.grant(target, [AuthOrchestrationOperateScope]),
+        ...shellCommandSends.flatMap(({ method, message, command }) => [
+          Commands.expectAllowed(target, method, { input: message }),
+          Commands.expectDenied(target, method, {
+            input: command,
+            requiredScope: AuthTerminalOperateScope,
+          }),
+        ]),
+        Commands.grant(target, [AuthOrchestrationOperateScope, AuthTerminalOperateScope]),
+        ...shellCommandSends.map(({ method, command }) =>
+          Commands.expectAllowed(target, method, { input: command }),
         ),
 
         // Exact empty permissions deny; legacy omitted permissions and default host scopes fall back.
