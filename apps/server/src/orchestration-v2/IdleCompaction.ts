@@ -83,7 +83,11 @@ export function idleCompactionWindow(
     return null;
   const message = messages.find((candidate) => candidate.id === latestRun.userMessageId);
   // Never compact a compaction, so one idle spell compacts at most once.
-  if (message === undefined || message.text.trim().toLowerCase() === "/compact") return null;
+  if (
+    message === undefined ||
+    (message.shellCommand !== true && message.text.trim().toLowerCase() === "/compact")
+  )
+    return null;
   // Delegated children report later as their own message, so they never count as native work.
   const pendingNativeBackgroundWork = derivePendingBackgroundWork({
     latestRun,

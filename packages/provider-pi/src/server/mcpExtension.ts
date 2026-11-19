@@ -619,7 +619,25 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       );
   };
 
+  // T3 Code holds Pi before its next tool call, in every mode, while steered shell commands
+  // run: it creates the hold file to ask, and answers this dialog to let Pi continue. Only a
+  // session launched with shell commands on gets the hold file, so the check costs nothing else.
+  const holdFile = env(piMcpConfig.HOLD_FILE_ENV);
+
   pi.on("tool_call", async (event, ctx) => {
+    if (
+      holdFile !== undefined &&
+      (await NodeFSP.access(holdFile).then(
+        () => true,
+        () => false,
+      ))
+    ) {
+      await ctx.ui.confirm(
+        piMcpConfig.HOLD_TITLE,
+        "",
+        ctx.signal === undefined ? {} : { signal: ctx.signal },
+      );
+    }
     const mode = runtimeMode();
     if (mode === "full-access") return;
     const { toolName, input } = event;

@@ -13,6 +13,7 @@ import {
   type RunId,
   type RuntimeRequestId,
   type ThreadId,
+  type TurnItemId,
   type GuestMessageId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment, UploadChatAttachment } from "@t3tools/contracts/chatAttachment";
@@ -222,6 +223,13 @@ export interface StartThreadTurnInput extends ThreadCommandInput {
     readonly messageId: MessageId;
     readonly role: "user";
     readonly text: string;
+    /** `text` is a shell command to run, as `! cmd` (see `shellCommandMessageText`). */
+    readonly shellCommand?: boolean;
+    /** More commands to run after this one, in order, as one group (a code block's Run all). */
+    readonly followingShellCommands?: ReadonlyArray<{
+      readonly messageId: MessageId;
+      readonly text: string;
+    }>;
     readonly attachments: ReadonlyArray<ChatAttachment | UploadChatAttachment>;
     readonly context?: import("@t3tools/contracts/composerContext").OrchestrationMessageContext;
     readonly idleCompaction?: import("@t3tools/contracts/orchestrationV2").OrchestrationV2IdleCompaction;
@@ -323,6 +331,8 @@ export interface EditQueuedRunInput extends ThreadCommandInput {
   readonly modelSelection?: ModelSelection;
   readonly runId: RunId;
   readonly text: string;
+  /** Must match the queued message: the server rejects turning a message into a command. */
+  readonly shellCommand?: boolean;
   /**
    * Full replacement attachment list for the queued message. Omitted =
    * text-only edit that leaves attachments untouched.
@@ -332,6 +342,10 @@ export interface EditQueuedRunInput extends ThreadCommandInput {
     readonly attachments: ReadonlyArray<ChatAttachment | UploadChatAttachment>;
     readonly context?: import("@t3tools/contracts/composerContext").OrchestrationMessageContext;
   };
+}
+
+export interface StopUserShellCommandInput extends ThreadCommandInput {
+  readonly turnItemId: TurnItemId;
 }
 
 const allocateCommandId = Effect.fn("EnvironmentCommands.allocateCommandId")(function* (
@@ -963,6 +977,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       initialMessage: {
         messageId: input.message.messageId,
         text: input.message.text,
+        ...(input.message.shellCommand === true ? { shellCommand: true } : {}),
         ...(context ? { context } : {}),
         attachments,
       },
@@ -989,6 +1004,10 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
           attachments.length === 0
             ? MANUAL_CONTINUATION_FALLBACK_TEXT
             : input.message.text,
+        ...(input.message.shellCommand === true ? { shellCommand: true } : {}),
+        ...(input.message.followingShellCommands === undefined
+          ? {}
+          : { followingShellCommands: input.message.followingShellCommands }),
         ...(context ? { context } : {}),
         ...(input.message.idleCompaction === undefined
           ? {}
@@ -1019,6 +1038,10 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       threadId: input.threadId,
       messageId: input.message.messageId,
       text: input.message.text,
+      ...(input.message.shellCommand === true ? { shellCommand: true } : {}),
+      ...(input.message.followingShellCommands === undefined
+        ? {}
+        : { followingShellCommands: input.message.followingShellCommands }),
       ...(context ? { context } : {}),
       ...(input.message.idleCompaction === undefined
         ? {}
@@ -1343,6 +1366,17 @@ export const reorderQueuedRun = Effect.fn("EnvironmentCommands.reorderQueuedRun"
   });
 });
 
+export const stopUserShellCommand = Effect.fn("EnvironmentCommands.stopUserShellCommand")(
+  function* (input: StopUserShellCommandInput) {
+    return yield* dispatch({
+      type: "user-shell-command.stop",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      turnItemId: input.turnItemId,
+    });
+  },
+);
+
 export const retryWorkspacePreparation = Effect.fn("EnvironmentCommands.retryWorkspacePreparation")(
   function* (input: RetryWorkspacePreparationInput) {
     return yield* dispatch({
@@ -1368,6 +1402,7 @@ export const editQueuedRun = Effect.fn("EnvironmentCommands.editQueuedRun")(func
     runId: input.runId,
     text: input.text,
     ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
+    ...(input.shellCommand === true ? { shellCommand: true } : {}),
     ...(attachments === undefined ? {} : { attachments }),
     ...(input.edit?.context && attachments
       ? {

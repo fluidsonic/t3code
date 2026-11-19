@@ -32,6 +32,10 @@ export const PI_ANTHROPIC_FAST_MODE_MODELS = [
   "claude-mythos-5-2",
   "claude-opus-5-5",
 ] as const;
+/** A file whose presence asks the bridge to hold Pi before its next tool call. */
+export const T3_PI_HOLD_FILE_ENV = "T3_PI_HOLD_FILE";
+/** The dialog the bridge raises while it holds Pi; the adapter answers it to let Pi continue. */
+export const PI_T3_HOLD_TITLE = "t3-code:hold";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
 export const PI_FILE_CHANGE_TOOLS = ["edit", "write"] as const;
@@ -106,6 +110,8 @@ export const piMcpConfig = {
   EXTENSION_PATH_ENV: T3_PI_MCP_EXTENSION_PATH_ENV,
   BROWSER_TOOLS_ENV: T3_MCP_BROWSER_TOOLS_ENV,
   BROWSER_INSTRUCTIONS: T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),
+  HOLD_FILE_ENV: T3_PI_HOLD_FILE_ENV,
+  HOLD_TITLE: PI_T3_HOLD_TITLE,
   ORCHESTRATION_INSTRUCTIONS: T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
   DELEGATE_ONLY_INSTRUCTIONS: t3CodeOrchestrationSections(false).join("\n\n"),
   PULL_REQUEST_LINKING_INSTRUCTIONS,
