@@ -83,6 +83,8 @@ export function useComposerAttachmentIntake(input: {
   readonly pendingUserInputs: ReadonlyArray<PendingUserInput>;
   readonly supportsQuestionAttachments: boolean;
   readonly isLiteralPendingAnswer: boolean;
+  /** A `! cmd` shell command carries no attachments. */
+  readonly isShellMode: boolean;
   readonly projectSelectionRequired: boolean;
   readonly questionAttachmentTarget: DraftId | null;
   readonly attachmentTargetKey: string;
@@ -136,6 +138,7 @@ export function useComposerAttachmentIntake(input: {
     pendingUserInputs,
     supportsQuestionAttachments,
     isLiteralPendingAnswer,
+    isShellMode,
     projectSelectionRequired,
     questionAttachmentTarget,
     attachmentTargetKey,
@@ -171,6 +174,10 @@ export function useComposerAttachmentIntake(input: {
   ): Promise<{ readonly inserted: boolean; readonly staged: number }> => {
     const notStaged = { inserted: false, staged: 0 };
     if (!activeThreadId || files.length === 0 || isRevertingCheckpointRef.current) return notStaged;
+    if (isShellMode) {
+      toastManager.add({ type: "info", title: m(msg("Commands can't include attachments.")) });
+      return notStaged;
+    }
     if (
       pendingUserInputs.length > 0 &&
       (!supportsQuestionAttachments ||

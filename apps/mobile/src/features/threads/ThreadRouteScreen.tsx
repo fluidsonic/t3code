@@ -2,6 +2,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useRememberThreadProject } from "./useRememberThreadProject";
+import { runAfterExplainingOnce } from "./thread-shell-command";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 import { buildProjectThreadStartTurnInput } from "../../lib/projectThreadStartTurn";
@@ -42,6 +43,7 @@ import {
   type ProjectScript,
 } from "@t3tools/contracts";
 import {
+  canEditInTerminal,
   projectScriptCwd,
   projectScriptRuntimeEnv,
   projectScriptTerminalInput,
@@ -1094,6 +1096,8 @@ function ThreadRouteContent(
     ) {
       return;
     }
+    // A person's commands alone stop as their own Stop would, with nothing sent to the agent.
+    if (composer.stopShellCommandsInsteadOfThread()) return;
     confirmedStopTargetsRef.current.add(
       JSON.stringify([
         selectedThread.environmentId,
@@ -1172,7 +1176,21 @@ function ThreadRouteContent(
     });
   };
 
-  const handleRunProjectScript = async (script: ProjectScript) => {
+  const handleRunProjectScript = (script: ProjectScript) =>
+    runCommandInTerminal({
+      command: script.command,
+      ...(script.stopOnSettle !== undefined ? { stopOnSettle: script.stopOnSettle } : {}),
+    });
+
+  /**
+   * Opens a terminal in the thread's workspace that runs `command`. With `submit: false` it leaves
+   * the command on that terminal's prompt to edit.
+   */
+  const runCommandInTerminal = async (input: {
+    command: string;
+    submit?: boolean;
+    stopOnSettle?: boolean;
+  }) => {
     if (
       !selectedThread ||
       !selectedThreadProject?.workspaceRoot ||
@@ -1213,8 +1231,9 @@ function ThreadRouteContent(
         cwd,
         worktreePath: preferredWorktreePath,
         env,
-        initialInput: projectScriptTerminalInput(script.command),
-        stopOnSettle: script.stopOnSettle ?? false,
+        initialInput:
+          input.submit === false ? input.command : projectScriptTerminalInput(input.command),
+        stopOnSettle: input.stopOnSettle ?? false,
       },
     });
 
@@ -1592,6 +1611,26 @@ function ThreadRouteContent(
         isSavingQueuedEdit={composer.isSavingQueuedEdit}
         onCancelQueuedRunEdit={composer.cancelQueuedRunEdit}
         onRemoveQueuedEditAttachment={composer.onRemoveQueuedEditAttachment}
+        liveShellCommands={composer.liveShellCommands}
+        userShellCommandOwnsWorkingSlot={composer.userShellCommandOwnsWorkingSlot}
+        onStoppedShellCommand={composer.returnStoppedShellCommand}
+        codeBlockShellActions={{
+          runCommand: (command) =>
+            runAfterExplainingOnce(() => void composer.runShellCommand([command])),
+          runCommands: (commands) =>
+            runAfterExplainingOnce(() => void composer.runShellCommand(commands)),
+          editCommand: composer.editShellCommand,
+          ...(selectedThreadProject?.workspaceRoot
+            ? {
+                // A multi-line command can only go in as a bracketed paste, which a shell
+                // that hasn't enabled paste mode would run line by line.
+                editInTerminal: (command: string) => {
+                  if (!canEditInTerminal(command)) return;
+                  void runCommandInTerminal({ command, submit: false });
+                },
+              }
+            : {}),
+        }}
         environmentId={selectedThread.environmentId}
         projectWorkspaceRoot={selectedThreadProject?.workspaceRoot ?? null}
         threadCwd={selectedThreadCwd}

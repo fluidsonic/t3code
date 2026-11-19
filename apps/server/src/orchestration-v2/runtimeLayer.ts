@@ -66,6 +66,7 @@ import * as ThreadImportService from "./ThreadImportService.ts";
 import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import * as ThreadForkService from "./ThreadForkService.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
+import * as UserShellCommandService from "./UserShellCommandService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as FeedbackStore from "../feedback/FeedbackStore.ts";
@@ -339,6 +340,12 @@ const layerProviderContinuationWorkerProvided = ProviderContinuationService.laye
 const layerThreadTitleRegenerationProvided = ThreadTitleRegenerationService.layer.pipe(
   Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectStore.layer)),
 );
+/** The `! cmd` executor. `layerCore` leaves it open so a test can supply its own. */
+export const layerUserShellCommands = UserShellCommandService.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(layerOrchestratorProvided, ProjectStore.layer, layerCheckpointServiceProvided),
+  ),
+);
 const layerEffectExecutorProvided = EffectWorker.layerExecutor.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -417,7 +424,10 @@ const layerLeaves = Layer.mergeAll(
   layerThreadWorktreeRestore,
 );
 
-export const layer = layerCore.pipe(Layer.provideMerge(layerLeaves));
+export const layer = layerCore.pipe(
+  Layer.provide(layerUserShellCommands),
+  Layer.provideMerge(layerLeaves),
+);
 
 export const layerScheduledTask = layerScheduledTaskProvided.pipe(Layer.provide(layerLeaves));
 
@@ -440,6 +450,7 @@ export const layerProduction = Layer.mergeAll(
   layerAgentSessionImporterProvided,
   EffectOutbox.layerPruneWorker.pipe(Layer.provide(EffectOutbox.layer)),
 ).pipe(
+  Layer.provide(layerUserShellCommands),
   Layer.provide(ResourceCleanupService.layer.pipe(Layer.provide(layerScheduledTaskProvided))),
   Layer.provideMerge(layerLeaves),
   Layer.provideMerge(layerProjectService),
