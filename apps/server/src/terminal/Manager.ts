@@ -90,6 +90,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { increment, terminalSessionsTotal } from "../observability/Metrics.ts";
 import { expandHomeVariable } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProcessRunner from "../processRunner.ts";
+import { withoutServerEnvKeys } from "./terminalEnv.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
@@ -137,20 +138,6 @@ const DEFAULT_MAX_RETAINED_INACTIVE_SESSIONS = 128;
 const MAX_PENDING_TERMINAL_METADATA_CHANGES = 256;
 const DEFAULT_OPEN_COLS = 120;
 const DEFAULT_OPEN_ROWS = 30;
-// The tmux/screen/Zellij keys name the multiplexer pane that launched the server,
-// so inheriting them points multiplexer-aware tools at that unrelated pane.
-const TERMINAL_ENV_BLOCKLIST = new Set([
-  "PORT",
-  "ELECTRON_RENDERER_PORT",
-  "ELECTRON_RUN_AS_NODE",
-  "TMUX",
-  "TMUX_PANE",
-  "STY",
-  "WINDOW",
-  "ZELLIJ",
-  "ZELLIJ_SESSION_NAME",
-  "ZELLIJ_PANE_ID",
-]);
 const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
 const MAX_TERMINAL_LABEL_LENGTH = 128;
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
@@ -1914,17 +1901,6 @@ function toSessionKey(threadId: string, terminalId: string): string {
   return `${threadId}\u0000${terminalId}`;
 }
 
-function shouldExcludeTerminalEnvKey(key: string): boolean {
-  const normalizedKey = key.toUpperCase();
-  if (normalizedKey.startsWith("T3CODE_")) {
-    return true;
-  }
-  if (normalizedKey.startsWith("VITE_")) {
-    return true;
-  }
-  return TERMINAL_ENV_BLOCKLIST.has(normalizedKey);
-}
-
 // Unset names are applied as a set (case-insensitively on Windows), so order and duplicates
 // must not count as a change to the shell environment.
 function normalizedRuntimeUnsetEnv(
@@ -1946,16 +1922,15 @@ function createTerminalSpawnEnv(
 ): NodeJS.ProcessEnv {
   const envName = (key: string) => (platform === "win32" ? key.toUpperCase() : key);
   const unset = new Set(runtimeUnsetEnv.map(envName));
-  const spawnEnv: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(baseEnv)) {
-    if (value === undefined) continue;
-    if (shouldExcludeTerminalEnvKey(key)) continue;
-    if (unset.has(envName(key))) continue;
-    if (platform === "win32") {
-      const normalizedKey = key.toUpperCase();
-      if (normalizedKey === "TERM_PROGRAM" || normalizedKey === "TERM_PROGRAM_VERSION") continue;
+  const spawnEnv = withoutServerEnvKeys(baseEnv);
+  for (const key of Object.keys(spawnEnv)) {
+    const name = envName(key);
+    if (
+      unset.has(name) ||
+      (platform === "win32" && (name === "TERM_PROGRAM" || name === "TERM_PROGRAM_VERSION"))
+    ) {
+      delete spawnEnv[key];
     }
-    spawnEnv[key] = value;
   }
   // The server inherits its launcher's identity (e.g. Apple_Terminal); shells
   // and tools inside the integrated terminal should see T3 Code instead.
