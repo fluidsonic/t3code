@@ -490,6 +490,9 @@ it.effect("controls and replies read only their exact durable targets", () =>
               layerSessions,
               layerEvents,
               McpAppModelContext.layerEmpty,
+              ServerConfig.layerTest(process.cwd(), { prefix: "t3-control-reads-" }).pipe(
+                Layer.provide(NodeServices.layer),
+              ),
             ),
           ),
           Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-control-reads-" })),
