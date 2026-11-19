@@ -245,6 +245,7 @@ async function beginChangedEdit(hook: { current: HookResult | null }) {
       runId: RUN,
       messageId: MessageId.make("message-1"),
       text: "original",
+      shellCommand: false,
       attachments: [],
     }),
   );
@@ -362,6 +363,7 @@ describe("useQueuedRunEdit", () => {
         runId: RUN,
         messageId: MessageId.make("message-1"),
         text: prefix + ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+        shellCommand: false,
         attachments,
       };
       await act(() => requireHook(hook).beginEdit(request));
@@ -549,6 +551,7 @@ describe("useQueuedRunEdit", () => {
         messageId: threadOnly,
         text: threadText,
         attachments: [],
+        shellCommand: false,
       }),
     );
     expect(requireHook(hook).canMoveEditToStash).toBe(true);
@@ -559,6 +562,7 @@ describe("useQueuedRunEdit", () => {
         messageId: withReply,
         text: replyText,
         attachments: [],
+        shellCommand: false,
       }),
     );
     expect(requireHook(hook).canMoveEditToStash).toBe(true);
@@ -569,6 +573,7 @@ describe("useQueuedRunEdit", () => {
         messageId: withStaleReply,
         text: "check the tests",
         attachments: [],
+        shellCommand: false,
       }),
     );
     expect(requireHook(hook).canMoveEditToStash).toBe(false);
@@ -579,6 +584,7 @@ describe("useQueuedRunEdit", () => {
         messageId: withTerminal,
         text: terminalText,
         attachments: [],
+        shellCommand: false,
       }),
     );
     expect(requireHook(hook).canMoveEditToStash).toBe(false);
@@ -593,6 +599,7 @@ describe("useQueuedRunEdit", () => {
         runId: RUN,
         messageId: MessageId.make("message-1"),
         text: `Ultrathink:\n${ATTACHMENT_ONLY_BOOTSTRAP_PROMPT}`,
+        shellCommand: false,
         attachments: [
           {
             type: "image",
@@ -623,7 +630,15 @@ describe("useQueuedRunEdit", () => {
     const text = `${REPLY_REFERENCE} Fix the login form`;
     const messages = [{ id: messageId, text, context: { version: 1, records: [REPLY] } }];
     await using screen = await render(view(THREAD_A, "queued", hook, messages));
-    await act(() => requireHook(hook).beginEdit({ runId: RUN, messageId, text, attachments: [] }));
+    await act(() =>
+      requireHook(hook).beginEdit({
+        runId: RUN,
+        messageId,
+        text,
+        attachments: [],
+        shellCommand: false,
+      }),
+    );
     const target = requireHook(hook).draftTarget;
     await act(() => useComposerDraftStore.getState().setPrompt(target, "   "));
     await expect
@@ -657,7 +672,13 @@ describe("useQueuedRunEdit", () => {
     const messages = [{ id: messageId, text, context: { version: 1, records: [REPLY] } }];
     await using _screen = await render(view(THREAD_A, "queued", hook, messages));
     await act(() =>
-      requireHook(hook).beginEdit({ runId: RUN, messageId, text, attachments: [image] }),
+      requireHook(hook).beginEdit({
+        runId: RUN,
+        messageId,
+        text,
+        attachments: [image],
+        shellCommand: false,
+      }),
     );
     await act(() => useComposerDraftStore.getState().setPrompt(requireHook(hook).draftTarget, ""));
     await requireHook(hook).saveEdit(
@@ -683,7 +704,15 @@ describe("useQueuedRunEdit", () => {
     ];
     await using _screen = await render(view(THREAD_A, "queued", hook, messages));
 
-    await act(() => requireHook(hook).beginEdit({ runId: RUN, messageId, text, attachments: [] }));
+    await act(() =>
+      requireHook(hook).beginEdit({
+        runId: RUN,
+        messageId,
+        text,
+        attachments: [],
+        shellCommand: false,
+      }),
+    );
 
     const draft = useComposerDraftStore.getState().getComposerDraft(requireHook(hook).draftTarget);
     expect(draft?.prompt).toBe(text);
@@ -758,6 +787,7 @@ describe("useQueuedRunEdit", () => {
         messageId,
         text,
         attachments: [removedImage, keptFile],
+        shellCommand: false,
       }),
     );
     const target = requireHook(hook).draftTarget;
