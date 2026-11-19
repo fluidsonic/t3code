@@ -66,6 +66,7 @@ import {
   makeProviderReplayGate,
   type ProviderReplayGate,
 } from "@t3tools/provider-testing/replayGate";
+import * as UserShellCommandService from "../src/orchestration-v2/UserShellCommandService.ts";
 
 export function makeReplayServerConfig(
   scenario: string,
@@ -225,6 +226,8 @@ export interface ProviderReplayLayerOptions {
    * orchestrator offers. It is a reference, so the layer's type cannot name it.
    */
   readonly continuationRequests?: Layer.Layer<never>;
+  /** Replaces the `! cmd` executor, so a test decides when and how each command ends. */
+  readonly userShellCommands?: UserShellCommandService.UserShellCommandServiceShape;
 }
 
 export function runOrchestratorV2ProviderReplayScenario<
@@ -326,6 +329,8 @@ export function layerWithRegistry<Error>(
           ...(options.threadGroupsEnabled === undefined
             ? {}
             : { threadGroupsEnabled: options.threadGroupsEnabled }),
+          // A test that runs `! cmd` commands has the environment's setting on, as a person would.
+          ...(options.userShellCommands === undefined ? {} : { enableShellCommands: true }),
           ...options.settings,
         },
         policy.summary,
@@ -419,6 +424,11 @@ export function layerWithRegistry<Error>(
     ThreadCommandExecutor.layer,
     WorktreeSetupTracker.layer,
   ).pipe(
+    Layer.provide(
+      options.userShellCommands === undefined
+        ? RuntimeLayer.layerUserShellCommands
+        : Layer.succeed(UserShellCommandService.UserShellCommandService, options.userShellCommands),
+    ),
     Layer.provideMerge(layerLeaves),
     Layer.provide(
       CheckpointStore.layer.pipe(

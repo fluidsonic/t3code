@@ -31,6 +31,7 @@ import { createNativeComposerTheme } from "../lib/nativeComposerTheme";
 import {
   acknowledgeComposerNativeEvent,
   assumeComposerControlledState,
+  forgetComposerSnapshotsRewrittenTo,
   isComposerNativeEcho,
   pruneAcknowledgedComposerNativeEvents,
   resolveComposerControlledEventCount,
@@ -86,6 +87,7 @@ interface NativeComposerEditorProps extends ViewProps {
   readonly spellCheck: boolean;
   readonly enterBehavior: string;
   readonly submitEnabled: boolean;
+  readonly shellMode: boolean;
   readonly onComposerChange: (event: NativeEditorEvent) => void;
   readonly onComposerSelectionChange?: (event: NativeEditorEvent) => void;
   readonly onComposerPasteImages?: (event: NativePasteImagesEvent) => void;
@@ -161,7 +163,10 @@ export function ComposerEditor({
   const skillLabels = useMemo(() => composerSkillLabels(skills), [skills]);
   const { modelsBySource, modelTokens } = useComposerModelTokens(props.value, models);
   const chipTextColor = createNativeComposerTheme(theme).text;
+  const shellMode = props.shellMode ?? false;
   const tokensJson = useMemo(() => {
+    // A command is plain text: no chips.
+    if (shellMode) return "[]";
     return JSON.stringify(
       composerContextEditorTokens(props.value, tokens, skillLabels, modelTokens).map((token) => {
         const model = token.type === "model" ? modelsBySource.get(token.source) : undefined;
@@ -220,6 +225,7 @@ export function ComposerEditor({
     chipTextColor,
     messages,
     locale,
+    shellMode,
   ]);
   // Every render resolves against the snapshot history, so a render whose
   // (value, selection) lags the acknowledged native state is stamped behind
@@ -282,6 +288,16 @@ export function ComposerEditor({
     controlledDocumentJson,
     nativeEventSnapshotsRef,
   ]);
+  const deliverText = (eventCount: number, value: string) => {
+    const stored = onChangeText(value);
+    if (typeof stored === "string" && stored !== value) {
+      nativeEventSnapshotsRef.current = forgetComposerSnapshotsRewrittenTo(
+        nativeEventSnapshotsRef.current,
+        eventCount,
+        stored,
+      );
+    }
+  };
   const applyNativeChange = <T extends NativeEditorEvent["nativeEvent"]>(
     event: T,
     selectionOnly = false,
@@ -301,7 +317,9 @@ export function ComposerEditor({
     const rebased = props.dictationEdit?.rebase(event);
     const edit = rebased ? { ...event, ...rebased } : event;
     // Selection and paste events can carry a keystroke JS has not received yet.
-    if (!selectionOnly || edit.value !== props.value) onChangeText(edit.value);
+    if (!selectionOnly || edit.value !== props.value) {
+      deliverText(acknowledgedEventCount, edit.value);
+    }
     onSelectionChange?.(edit.selection);
     setMostRecentEventCount(acknowledgedEventCount);
     forceNativeEventRender((sequence) => sequence + 1);
@@ -371,6 +389,7 @@ export function ComposerEditor({
         spellCheck={props.spellCheck ?? true}
         enterBehavior={props.enterBehavior ?? DEFAULT_COMPOSER_ENTER_BEHAVIOR}
         submitEnabled={onSubmit !== undefined}
+        shellMode={shellMode}
         textPasteThresholdBytes={onPasteText ? PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES : 0}
         maxInputChars={PROVIDER_SEND_TURN_MAX_INPUT_CHARS}
         style={{ flex: 1, minHeight: 0 }}
