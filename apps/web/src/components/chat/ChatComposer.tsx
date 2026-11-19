@@ -108,6 +108,11 @@ import { splitTransferredFiles } from "./workspaceFileDrop";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import {
+  droppedShellPrefixSpaces,
+  selectionAfterDroppedShellPrefixSpaces,
+  withoutSpaceAfterShellPrefix,
+} from "@t3tools/shared/shellCommand";
+import {
   lazy,
   memo,
   Suspense,
@@ -138,7 +143,10 @@ import {
   extendReplacementRangeForTrailingSpace,
   replaceTextRange,
 } from "../../composer-logic";
-import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
+import {
+  DEFAULT_COMPOSER_PLACEHOLDER,
+  SHELL_COMPOSER_PLACEHOLDER,
+} from "../../composerPlaceholder";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
 import { threadHasStarted } from "../../lib/chatThreadActions";
 import {
@@ -168,6 +176,7 @@ import {
   useComposerThreadDraft,
 } from "../../composerDraftStore";
 import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../../threadRoutes";
+import { useComposerShellMode } from "./useComposerShellMode";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
@@ -418,6 +427,7 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
+import { SHELL_COMMAND_TINT } from "./ShellCommandText";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current;
@@ -427,6 +437,8 @@ function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
 
 export interface ChatComposerHandle {
   focusAtEnd: () => void;
+  /** How Enter would send right now: the person's queue or steer default. */
+  defaultDispatchMode: () => ComposerDispatchMode;
   focusAt: (cursor: number) => void;
   addDroppedFiles: (files: File[]) => void;
   readonly acceptsNewAttachments: boolean;
@@ -496,6 +508,8 @@ export interface ChatComposerHandle {
   getSendContext: () => {
     answeringPendingUserInput: boolean;
     prompt: string;
+    /** `prompt` is a `! cmd` shell command. */
+    shellMode: boolean;
     images: ComposerImageAttachment[];
     files: ComposerFileAttachment[];
     terminalContexts: TerminalContextDraft[];
@@ -522,6 +536,11 @@ export interface ChatComposerProps {
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
   canOperateThread: boolean;
+  /**
+   * Why `! cmd` shell commands can't run here (the environment's setting is off or the connection
+   * lacks terminal access), or null when they can; while set, `!` is plain text.
+   */
+  shellCommandsUnavailableReason: string | null;
   attachmentUploadsCapabilityKnown: boolean;
   supportsAttachmentUploads: boolean;
   supportsQuestionAttachments: boolean;
@@ -539,7 +558,7 @@ export interface ChatComposerProps {
   activeThreadId: ThreadId | null;
   activeThread: Thread | undefined;
   activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
-  readPromptHistory: () => ComposerPromptHistory;
+  readPromptHistory: (options: { readonly shellCommands: boolean }) => ComposerPromptHistory;
   forceExpandedOnMobile: boolean;
   projectSelectionRequired: boolean;
 
@@ -624,6 +643,8 @@ export interface ChatComposerProps {
   onMoveEditingQueuedMessageToStash?:
     | ((move: QueuedMessageStashMove) => Promise<boolean>)
     | undefined;
+  /** Editing a queued message keeps its kind: a command stays a command, prose stays prose. */
+  editingQueuedShellCommand: boolean;
 
   onCompactContext: () => void;
   onSend: (
@@ -757,6 +778,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerDraftTarget,
     environmentId,
     canOperateThread,
+    shellCommandsUnavailableReason,
     attachmentUploadsCapabilityKnown,
     supportsAttachmentUploads,
     supportsQuestionAttachments,
@@ -845,6 +867,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onRestoreEditingQueuedAttachment,
     canMoveEditingQueuedMessageToStash,
     onMoveEditingQueuedMessageToStash,
+    editingQueuedShellCommand,
   } = props;
   const {
     activePendingProgress: incomingPendingProgress,
@@ -888,6 +911,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isEditingQueuedMessage = editingQueuedAttachments !== null;
   const applyThreadModelPick = useApplyThreadModelPick();
   const composerDraft = useComposerThreadDraft(composerDraftTarget);
+  const composerEditorRef = useRef<ComposerPromptEditorHandle>(null);
+  const canRunShellCommands = shellCommandsUnavailableReason === null;
+  const shellMode = useComposerShellMode({
+    composerDraftTarget,
+    unavailableReason: shellCommandsUnavailableReason,
+    answeringQuestion: activePendingProgress !== null,
+    editingQueuedShellCommand: isEditingQueuedMessage ? editingQueuedShellCommand : null,
+    promptRef,
+    editorRef: composerEditorRef,
+  });
+  const isShellMode = shellMode.isShellMode;
+  // A shell command, like a literal question answer, is plain text: no menus, chips, or Markdown.
+  const isLiteralPrompt = isLiteralPendingAnswer || isShellMode;
   const composerDraftTargetKeyRef = useRef("");
   const committedComposerDraftTargetRef = useRef(composerDraftTarget);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft target to refs read by async handlers
@@ -1379,6 +1415,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   const sendDisabledReason =
     externalSendDisabledReason ??
+    shellMode.sendBlockedReason ??
     (multipleModelSelections?.length === 0 ? gt`Select at least one model.` : null) ??
     (activePendingProgress
       ? attachmentBlockReason
@@ -1431,11 +1468,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const [composerCursor, setComposerCursor] = useState(() => {
     const value = isLiteralPendingAnswer ? (activePendingProgress?.customAnswer ?? prompt) : prompt;
-    return collapseExpandedComposerCursor(value, value.length, isLiteralPendingAnswer);
+    return collapseExpandedComposerCursor(value, value.length, isLiteralPrompt);
   });
   const [promptCursorClamper] = useState(createPromptCursorClamper);
   const {
-    trigger: composerTrigger,
+    trigger: composerTriggerState,
     setTrigger: setComposerTrigger,
     editTrigger: editComposerTrigger,
     followCaret: followComposerCaret,
@@ -1444,8 +1481,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     dismissTrigger: dismissComposerTrigger,
     resetTrigger: resetComposerTrigger,
   } = useComposerTriggerState(() =>
-    isLiteralPendingAnswer ? null : detectComposerTrigger(prompt, prompt.length),
+    isLiteralPrompt ? null : detectComposerTrigger(prompt, prompt.length),
   );
+  // The editor reports a trigger before a pasted `!` flips the mode; a command never opens a menu.
+  const composerTrigger = isShellMode ? null : composerTriggerState;
   const [composerHighlightedItemId, setComposerHighlightedItemId] = useState<string | null>(null);
   const composerSuggestionId = useId();
   const composerSuggestionListId = `${composerSuggestionId}-${encodeURIComponent(draftId ?? activeThreadId ?? "new")}-suggestions`;
@@ -1478,7 +1517,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !hasMultilinePrompt &&
     pendingUserInputs.length === 0;
 
-  const composerEditorRef = useRef<ComposerPromptEditorHandle>(null);
   const footerStopRef = useRef<ComposerStopHandle>(null);
   const collapsedStopRef = useRef<ComposerStopHandle>(null);
   const pasteAsTextShortcutUntilRef = useRef(0);
@@ -1564,6 +1602,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerReviewComments.length +
       composerThreadContexts.length +
       composerEnvironmentContexts.length,
+    ...(isShellMode ? { shellCommand: true } : {}),
   });
   const composerTriggerKind = composerTrigger?.kind ?? null;
   const slashCommandAtPromptStart =
@@ -1670,7 +1709,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     promptRef.current = nextPrompt;
-    setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+    if (shellMode.active) {
+      setComposerDraftPrompt(composerDraftTarget, nextPrompt, {
+        shellCommandsAvailable: shellMode.canEnterShellMode,
+      });
+    } else {
+      setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+    }
     const nextCursor = collapseExpandedComposerCursor(nextPrompt, nextPrompt.length);
     setComposerCursor(nextCursor);
     setComposerTrigger(detectComposerTrigger(nextPrompt, nextPrompt.length));
@@ -1719,8 +1764,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const showMobilePendingAnswerActions =
     isMobileViewport && !isComposerCollapsedMobile && activePendingProgress !== null;
 
-  const setPrompt = (nextPrompt: string) => {
-    setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+  const setPrompt = (nextPrompt: string, options?: { readonly shellMode?: boolean }) => {
+    if (!shellMode.active) {
+      setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+      return;
+    }
+    setComposerDraftPrompt(composerDraftTarget, nextPrompt, {
+      ...options,
+      shellCommandsAvailable: shellMode.canEnterShellMode,
+    });
   };
 
   const addComposerImage = (image: ComposerImageAttachment, addition?: AttachmentAddition) =>
@@ -1905,7 +1957,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     promptRef.current = prompt;
   }, [answeringPendingQuestion, isLiteralPendingAnswer, prompt, promptRef, resetComposerTrigger]);
-  if (!activePendingProgress) {
+  // Shell mode keeps the prompt literal, so the cursor never maps onto collapsed chips.
+  if (!activePendingProgress && !isShellMode) {
     const boundedCursor = promptCursorClamper.clamp(prompt, composerCursor);
     if (boundedCursor !== composerCursor) setComposerCursor(boundedCursor);
   }
@@ -2029,7 +2082,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const pendingAnswer = activePendingProgress?.customAnswer;
     const { cursor, trigger } = composerStateAtPromptEnd(
       typeof pendingAnswer === "string" ? pendingAnswer : prompt,
-      isLiteralPendingAnswer,
+      isLiteralPrompt,
     );
     setComposerCursor(cursor);
     resetComposerTrigger(trigger);
@@ -2109,6 +2162,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     contextIds: string[],
     textChanged: boolean,
     fromHistory = false,
+    restoredShellCommand?: boolean,
   ) => {
     refreshWorkspaceSnapshotOnTyping();
     const updateTrigger = () => {
@@ -2135,7 +2189,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (textChanged) props.onPromptEdit();
     if (textChanged) pendingPromptHistoryRef.current = null;
     promptRef.current = nextPrompt;
-    setPrompt(nextPrompt);
+    setPrompt(
+      nextPrompt,
+      restoredShellCommand === undefined ? undefined : { shellMode: restoredShellCommand },
+    );
     if (promptHistoryPositionRef.current?.position.recalled !== nextPrompt) {
       promptHistoryPositionRef.current = null;
     }
@@ -2303,52 +2360,115 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ) {
       return false;
     }
-    const next = replaceTextRange(promptRef.current, rangeStart, rangeEnd, replacement);
     const selection = options?.selectionAfterReplace;
-    const nextCursor = collapseExpandedComposerCursor(
-      next.text,
-      selection?.start ?? options?.expandedCursorAfterReplace ?? next.cursor,
-      isLiteralPendingAnswer,
-    );
-    const nextExpandedCursor =
-      selection?.start ??
-      expandCollapsedComposerCursor(next.text, nextCursor, isLiteralPendingAnswer);
-    if (selection) composerEditorRef.current?.requestSelectionRange(next.text, selection);
+    if (!shellMode.active) {
+      const next = replaceTextRange(promptRef.current, rangeStart, rangeEnd, replacement);
+      const nextCursor = collapseExpandedComposerCursor(
+        next.text,
+        selection?.start ?? options?.expandedCursorAfterReplace ?? next.cursor,
+        isLiteralPendingAnswer,
+      );
+      const nextExpandedCursor =
+        selection?.start ??
+        expandCollapsedComposerCursor(next.text, nextCursor, isLiteralPendingAnswer);
+      if (selection) composerEditorRef.current?.requestSelectionRange(next.text, selection);
+      if (options?.citationComment) {
+        composerEditorRef.current?.requestCitationComment({
+          previousValue: currentText,
+          value: next.text,
+          citationStart: options.citationComment.start,
+          sourceAnchor: options.citationComment.sourceAnchor,
+          insertedSpaces: options.citationComment.insertedSpaces,
+        });
+      }
+      promptRef.current = next.text;
+      pendingPromptCursorRef.current = {
+        targetKey: attachmentTargetKeyRef.current,
+        prompt: next.text,
+        expandedCursor: nextExpandedCursor,
+      };
+      const activePendingQuestion = activePendingProgress?.activeQuestion;
+      if (activePendingQuestion && activePendingUserInput) {
+        onChangeActivePendingUserInputCustomAnswer(
+          activePendingQuestion.id,
+          next.text,
+          nextCursor,
+          nextExpandedCursor,
+          isLiteralPendingAnswer,
+        );
+      } else {
+        setPrompt(next.text);
+        onTypingGuardDraftChange();
+      }
+      setComposerCursor(nextCursor);
+      setComposerTrigger(
+        isLiteralPendingAnswer ? null : detectComposerTrigger(next.text, nextExpandedCursor),
+      );
+      if (options?.focusEditorAfterReplace !== false) {
+        window.requestAnimationFrame(() => {
+          if (promptRef.current !== next.text) return;
+          composerEditorRef.current?.focusAt(nextCursor);
+        });
+      }
+      return true;
+    }
+    const replaced = replaceTextRange(promptRef.current, rangeStart, rangeEnd, replacement);
     if (options?.citationComment) {
       composerEditorRef.current?.requestCitationComment({
         previousValue: currentText,
-        value: next.text,
+        value: replaced.text,
         citationStart: options.citationComment.start,
         sourceAnchor: options.citationComment.sourceAnchor,
         insertedSpaces: options.citationComment.insertedSpaces,
       });
     }
-    promptRef.current = next.text;
+    const activePendingQuestion = activePendingProgress?.activeQuestion;
+    const pendingAnswer =
+      activePendingQuestion && activePendingUserInput ? activePendingQuestion : null;
+    if (pendingAnswer === null) setPrompt(replaced.text);
+    // A replacement that makes the prompt a command loses the spaces after its `!`, which the
+    // editor draws instead; the caret follows the text the draft kept.
+    const dropped =
+      pendingAnswer === null
+        ? droppedShellPrefixSpaces({
+            typedText: replaced.text,
+            storedText: getComposerDraft(composerDraftTarget)?.prompt ?? replaced.text,
+          })
+        : 0;
+    const nextText = dropped > 0 ? withoutSpaceAfterShellPrefix(replaced.text) : replaced.text;
+    const literal = isLiteralPrompt || dropped > 0;
+    const replacedCursor = options?.expandedCursorAfterReplace ?? replaced.cursor;
+    const nextSelection = selectionAfterDroppedShellPrefixSpaces(
+      selection ?? { start: replacedCursor, end: replacedCursor },
+      dropped,
+    );
+    const nextCursor = collapseExpandedComposerCursor(nextText, nextSelection.start, literal);
+    const nextExpandedCursor = selection
+      ? nextSelection.start
+      : expandCollapsedComposerCursor(nextText, nextCursor, literal);
+    if (selection) composerEditorRef.current?.requestSelectionRange(nextText, nextSelection);
+    promptRef.current = nextText;
     pendingPromptCursorRef.current = {
       targetKey: attachmentTargetKeyRef.current,
-      prompt: next.text,
+      prompt: nextText,
       expandedCursor: nextExpandedCursor,
     };
-    const activePendingQuestion = activePendingProgress?.activeQuestion;
-    if (activePendingQuestion && activePendingUserInput) {
+    if (pendingAnswer === null) {
+      onTypingGuardDraftChange();
+    } else {
       onChangeActivePendingUserInputCustomAnswer(
-        activePendingQuestion.id,
-        next.text,
+        pendingAnswer.id,
+        nextText,
         nextCursor,
         nextExpandedCursor,
         isLiteralPendingAnswer,
       );
-    } else {
-      setPrompt(next.text);
-      onTypingGuardDraftChange();
     }
     setComposerCursor(nextCursor);
-    setComposerTrigger(
-      isLiteralPendingAnswer ? null : detectComposerTrigger(next.text, nextExpandedCursor),
-    );
+    setComposerTrigger(literal ? null : detectComposerTrigger(nextText, nextExpandedCursor));
     if (options?.focusEditorAfterReplace !== false) {
       window.requestAnimationFrame(() => {
-        if (promptRef.current !== next.text) return;
+        if (promptRef.current !== nextText) return;
         composerEditorRef.current?.focusAt(nextCursor);
       });
     }
@@ -2372,9 +2492,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       expandedCursor: expandCollapsedComposerCursor(
         promptRef.current,
         composerCursor,
-        isLiteralPendingAnswer,
+        isLiteralPrompt,
       ),
-      contextIds: isLiteralPendingAnswer ? [] : collectInlineContextIds(promptRef.current),
+      contextIds: isLiteralPrompt ? [] : collectInlineContextIds(promptRef.current),
     };
   };
   const readComposerSnapshotStable = useStableCallback(readComposerSnapshot);
@@ -2631,7 +2751,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const snapshot = readComposerSnapshot();
     return {
       snapshot,
-      trigger: isLiteralPendingAnswer
+      trigger: isLiteralPrompt
         ? null
         : resolveComposerTrigger(snapshot.value, snapshot.expandedCursor),
     };
@@ -3333,6 +3453,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const freshSessionArmed = useFreshSessionArmed(scopedThreadKey(routeThreadRef));
   // Offered only where the default placeholder would show, so it never hides a pending question.
   const offeredPromptSuggestion =
+    !isShellMode &&
     phase !== "running" &&
     !isSendBusy &&
     !freshSessionArmed &&
@@ -3373,10 +3494,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       followUpBehavior,
       isSoftwareKeyboardOpen,
       hasSoftwareKeyboard,
-      isLiteralPendingAnswer,
+      isLiteralPendingAnswer: isLiteralPrompt,
       readPromptHistory,
       canRecallPromptHistory,
       pendingPromptHistoryRef,
+      shellCommandsAvailable: shellMode.canEnterShellMode,
+      shellModeActive: shellMode.active,
       promptHistoryPositionRef,
       composerDraftTarget,
       promptRef,
@@ -3923,7 +4046,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       activePendingIsResponding,
       pendingUserInputs,
       supportsQuestionAttachments,
-      isLiteralPendingAnswer,
+      isLiteralPendingAnswer: isLiteralPrompt,
+      isShellMode,
       projectSelectionRequired,
       questionAttachmentTarget,
       attachmentTargetKey,
@@ -3960,7 +4084,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
   };
 
-  const onComposerCommandKeyStable = useStableCallback(onComposerCommandKey);
+  const onComposerKey = shellMode.active
+    ? (key: string, event: KeyboardEvent, isTaskItem?: boolean) =>
+        shellMode.leaveOnBackspace(key, event) || onComposerCommandKey(key, event, isTaskItem)
+    : onComposerCommandKey;
+  const onComposerCommandKeyStable = useStableCallback(onComposerKey);
   const isPathQueryActiveStable = useStableCallback(
     () => resolveActiveComposerTrigger().trigger?.kind === "path",
   );
@@ -4360,6 +4488,30 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       event.preventDefault();
       return;
     }
+    if (shellMode.active) {
+      const plainText = event.clipboardData.getData("text/plain");
+      if (isShellMode) {
+        // Commands take no attachments; text pastes literally, however long.
+        if (plainText.length === 0) {
+          event.preventDefault();
+          const { files, folders, unreadyImages } = splitTransferredFiles(event.clipboardData);
+          if (files.length > 0 || folders.length > 0 || unreadyImages) {
+            toastManager.add({
+              type: "info",
+              title: m(msg("Commands can't include attachments.")),
+            });
+          }
+        }
+        return;
+      }
+      const commandPaste = shellMode.commandPasteRange(plainText);
+      if (commandPaste !== null) {
+        event.preventDefault();
+        event.stopPropagation();
+        applyPromptReplacement(commandPaste.start, commandPaste.end, plainText);
+        return;
+      }
+    }
     const bypassAutoAttachment = consumePasteAsTextShortcut(pasteAsTextShortcutUntilRef);
     const routed = routeComposerPaste(event.clipboardData, bypassAutoAttachment, readClipboard, {
       trusted: event.isTrusted,
@@ -4631,6 +4783,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       focusAtEnd: () => {
         composerEditorRef.current?.focusAtEnd();
       },
+      defaultDispatchMode: () =>
+        resolveComposerDispatchMode({
+          running: phase === "running",
+          alternateModifier: false,
+          activeTurnDefault: followUpBehavior,
+          canSteer,
+        }),
       focusAt: (cursor: number) => {
         composerEditorRef.current?.focusAt(cursor);
       },
@@ -4809,12 +4968,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         const cursor = clampCollapsedComposerCursor(
           promptForState,
           options?.cursor ?? 0,
-          isLiteralPendingAnswer,
+          isLiteralPrompt,
         );
         setComposerHighlightedItemId(null);
         setComposerCursor(cursor);
         resetComposerTrigger(
-          options?.detectTrigger && !isLiteralPendingAnswer
+          options?.detectTrigger && !isLiteralPrompt
             ? detectComposerTrigger(
                 promptForState,
                 expandCollapsedComposerCursor(promptForState, cursor),
@@ -4833,6 +4992,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           });
           return;
         }
+        if (isShellMode) return;
         const snapshot = readComposerSnapshotStable();
         const context = {
           id: randomUUID(),
@@ -4869,6 +5029,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           .map((approval) => approval.requestId)
           .filter((requestId) => !heldRequestIds.has(requestId)),
         prompt: promptRef.current,
+        shellMode: isShellMode,
         images: composerImagesRef.current,
         files: composerFilesRef.current,
         terminalContexts: composerTerminalContextsRef.current,
@@ -4959,6 +5120,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       environmentId,
       primaryEnvironmentId,
       isLiteralPendingAnswer,
+      isLiteralPrompt,
+      isShellMode,
+      phase,
+      followUpBehavior,
+      canSteer,
       pendingUserInputs.length,
       projectSelectionRequired,
       speechInput.freezesEditor,
@@ -5178,7 +5344,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <div className="relative">
         <div
           data-chat-composer-main-surface="true"
-          className={composerMainSurfaceClassName(composerProviderState.composerFrameClassName)}
+          className={composerMainSurfaceClassName(
+            isShellMode ? SHELL_COMMAND_TINT : composerProviderState.composerFrameClassName,
+          )}
           ref={composerMainSurfaceRef}
           data-inline-resting-controls="true"
         >
@@ -5191,7 +5359,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
               isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
               projectSelectionRequired ? "opacity-75" : null,
-              composerProviderState.composerSurfaceClassName,
+              isShellMode ? null : composerProviderState.composerSurfaceClassName,
             )}
           >
             {showCollapsedMobilePromptRow ? (
@@ -5371,6 +5539,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onPreviewFileIdChange={setPreviewFileId}
                   />
                 ) : null}
+                {/* Screen readers only hear changes to it, so the mode is read out as it flips. */}
+                {shellMode.active ? (
+                  <div role="status" className="sr-only">
+                    {isShellMode ? <T>Shell mode</T> : <T>Message mode</T>}
+                  </div>
+                ) : null}
                 <ComposerContextActionsContext value={composerContextActions}>
                   <ComposerPromptEditor
                     draftKey={composerDraftTargetKey}
@@ -5392,7 +5566,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     }
                     editorRef={composerEditorRef}
                     richTextEnabled={settings.composerRichTextEnabled}
-                    literalText={isLiteralPendingAnswer}
+                    literalText={isLiteralPrompt}
+                    shellFeatureActive={shellMode.active}
+                    shellCommand={isShellMode}
                     isPathQueryActive={isPathQueryActiveStable}
                     value={activePendingProgress ? activePendingProgress.customAnswer : prompt}
                     cursor={composerCursor}
@@ -5400,7 +5576,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     buildContextClipboardFragment={buildContextClipboardFragmentStable}
                     importContextFragment={importContextFragmentStable}
                     skills={selectedProviderSkills}
-                    className={cn(showMobilePendingAnswerActions && "max-sm:pb-12")}
+                    className={cn(
+                      isShellMode && "font-mono",
+                      showMobilePendingAnswerActions && "max-sm:pb-12",
+                    )}
+                    placeholderClassName={cn(isShellMode && "font-mono")}
                     onChange={onPromptChangeStable}
                     onCommandKeyDown={onComposerCommandKeyStable}
                     onPageScrollKeyDown={onPageScrollKeyDown}
@@ -5411,21 +5591,28 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     citationVoiceDraft={citationVoiceDraft}
                     onPaste={onComposerPasteStable}
                     placeholder={
-                      isComposerApprovalState
-                        ? activePendingApproval?.supportsFeedback
-                          ? gt`Send feedback to decline this request`
-                          : gt`Send a message to decline and redirect the agent`
-                        : activePendingProgress
-                          ? isChoiceOnlyPendingQuestion
-                            ? gt`Choose an option above`
-                            : activePendingProgress.activeQuestion?.options.length === 0
-                              ? gt`Type your answer`
-                              : gt`Type your own answer, or leave this blank to use the selected option`
-                          : projectSelectionRequired
-                            ? gt`Choose a project above to start a thread`
-                            : showProviderUnavailable
-                              ? gt`Enable a provider in Settings to send a message`
-                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                      isShellMode
+                        ? gt`Run in shell…`
+                        : isComposerApprovalState
+                          ? activePendingApproval?.supportsFeedback
+                            ? gt`Send feedback to decline this request`
+                            : gt`Send a message to decline and redirect the agent`
+                          : activePendingProgress
+                            ? isChoiceOnlyPendingQuestion
+                              ? gt`Choose an option above`
+                              : activePendingProgress.activeQuestion?.options.length === 0
+                                ? gt`Type your answer`
+                                : gt`Type your own answer, or leave this blank to use the selected option`
+                            : projectSelectionRequired
+                              ? gt`Choose a project above to start a thread`
+                              : showProviderUnavailable
+                                ? gt`Enable a provider in Settings to send a message`
+                                : (offeredPromptSuggestion ??
+                                  m(
+                                    canRunShellCommands
+                                      ? SHELL_COMPOSER_PLACEHOLDER
+                                      : DEFAULT_COMPOSER_PLACEHOLDER,
+                                  ))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (
@@ -5508,6 +5695,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             <ComposerPromptLengthValidation
               message={providerInputSubmissionError?.message ?? composerSubmissionError}
             />
+            {shellMode.sendBlockedReason === null ? null : (
+              <p
+                className="px-3 pb-2 text-xs text-muted-foreground sm:px-4"
+                data-chat-composer-shell-unavailable="true"
+              >
+                {shellMode.sendBlockedReason}
+              </p>
+            )}
 
             {isComposerCollapsedMobile &&
             speechInput.state.phase === "idle" &&

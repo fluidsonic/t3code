@@ -12,6 +12,7 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
@@ -148,6 +149,38 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
     type: Schema.Literal("delegated-tasks.stop"),
     reason: Schema.optional(Schema.String),
   }),
+  /** Starts a person's `! cmd` process; the handler forks it and returns. */
+  Schema.Struct({
+    type: Schema.Literal("user-shell-command.run"),
+    turnItemId: TurnItemId,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("user-shell-command.stop"),
+    turnItemIds: Schema.Array(TurnItemId),
+  }),
+  /**
+   * Holds a running turn for steered `! cmd` commands: `pause` asks the agent to wait at its next
+   * steering window and reports back with `user-shell-command.hold`; `interrupt` ends the turn,
+   * after which the queue runs the commands.
+   */
+  Schema.Struct({
+    type: Schema.Literal("provider-turn.hold"),
+    mode: Schema.Literals(["pause", "interrupt"]),
+    runId: RunId,
+    providerSessionId: ProviderSessionId,
+    providerThreadId: ProviderThreadId,
+    providerTurnId: ProviderTurnId,
+    attemptId: RunAttemptId,
+  }),
+  /** Lets a paused turn continue, with the delivered messages (in order) as its steered input. */
+  Schema.Struct({
+    type: Schema.Literal("provider-turn.release"),
+    runId: RunId,
+    providerSessionId: ProviderSessionId,
+    providerThreadId: ProviderThreadId,
+    providerTurnId: ProviderTurnId,
+    messageIds: Schema.Array(MessageId),
+  }),
 ]);
 export type OrchestrationEffectRequestV2 = typeof OrchestrationEffectRequestV2.Type;
 
@@ -173,6 +206,12 @@ export const PROCESS_BOUND_EFFECT_TYPES = [
   "provider-turn.steer",
   "provider-turn.restart",
   "runtime-request.respond",
+  // A command cut off by a restart counts as stopped and never runs again.
+  "user-shell-command.run",
+  "user-shell-command.stop",
+  // A hold lives in the provider process; recovery ends its turn, and the queue runs the commands.
+  "provider-turn.hold",
+  "provider-turn.release",
 ] as const satisfies ReadonlyArray<OrchestrationEffectRequestV2["type"]>;
 
 export const EFFECT_LANES = ["control", "turns", "titles", "housekeeping"] as const;
@@ -186,9 +225,13 @@ const EFFECT_LANE_BY_TYPE: Record<OrchestrationEffectRequestV2["type"], EffectLa
   "provider-session.apply-model-selection": "control",
   "provider-session.apply-thread-title": "control",
   "delegated-tasks.stop": "control",
+  "user-shell-command.run": "control",
+  "user-shell-command.stop": "control",
+  "provider-turn.hold": "control",
   "provider-turn.start": "turns",
   "provider-turn.restart": "turns",
   "provider-turn.steer": "turns",
+  "provider-turn.release": "turns",
   "provider-runtime.continue": "turns",
   "thread-title.generate": "titles",
   "checkpoint.capture": "housekeeping",

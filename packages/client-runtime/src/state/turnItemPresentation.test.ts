@@ -1,4 +1,4 @@
-import { RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
   type OrchestrationV2Run,
@@ -7,7 +7,10 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { workspacePreparationRetryRunIds } from "./turnItemPresentation.ts";
+import {
+  turnItemIsWorkspacePreparation,
+  workspacePreparationRetryRunIds,
+} from "./turnItemPresentation.ts";
 
 function command(input: string): OrchestrationV2TurnItem {
   const now = DateTime.makeUnsafe("2026-08-03T00:00:00.000Z");
@@ -65,6 +68,18 @@ function run(
     ...(workspacePreparation === undefined ? {} : { workspacePreparation }),
   };
 }
+
+describe("turnItemIsWorkspacePreparation", () => {
+  it("never mistakes a person's shell command for workspace preparation", () => {
+    expect(turnItemIsWorkspacePreparation(command("Preparing workspace"))).toBe(true);
+    expect(
+      turnItemIsWorkspacePreparation({
+        ...command("Preparing workspace"),
+        userShellMessageId: MessageId.make("message-1"),
+      } as OrchestrationV2TurnItem),
+    ).toBe(false);
+  });
+});
 
 describe("workspacePreparationRetryRunIds", () => {
   it("offers a retry while the run still ends in its failed preparation", () => {
