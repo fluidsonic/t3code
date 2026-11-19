@@ -141,6 +141,7 @@ it.each(["available", "full", "duplicate"] as const)(
             pendingUserInputs: [],
             supportsQuestionAttachments: true,
             isLiteralPendingAnswer: true,
+            isShellMode: false,
             projectSelectionRequired: false,
             questionAttachmentTarget: question,
             attachmentTargetKey: question,
@@ -257,6 +258,7 @@ it("prepares a repeated paste without a tile, and still keeps a different image"
     addComposerFilesToDraft: () => ({ addedIds: [], committedIds: [] }),
     removeComposerImageFromDraft: () => {},
     insertAttachmentReferences: () => false,
+    isShellMode: false,
   } satisfies IntakeInput;
   let intake!: Intake;
   await using _screen = await render(
@@ -302,6 +304,7 @@ it("keeps a file whose bytes differ from a held file with the same name, type an
         pendingUserInputs: [],
         supportsQuestionAttachments: false,
         isLiteralPendingAnswer: false,
+        isShellMode: false,
         projectSelectionRequired: false,
         questionAttachmentTarget: null,
         attachmentTargetKey: target,
@@ -363,6 +366,7 @@ it("keeps an edited copy of a file restored after reload without its bytes", asy
         pendingUserInputs: [],
         supportsQuestionAttachments: false,
         isLiteralPendingAnswer: false,
+        isShellMode: false,
         projectSelectionRequired: false,
         questionAttachmentTarget: null,
         attachmentTargetKey: target,
@@ -409,6 +413,7 @@ it("names folded pastes from the draft's current files", async () => {
     pendingUserInputs: [],
     supportsQuestionAttachments: false,
     isLiteralPendingAnswer: false,
+    isShellMode: false,
     projectSelectionRequired: false,
     questionAttachmentTarget: null,
     attachmentTargetKey: target,
@@ -538,6 +543,7 @@ it("falls back to local file paths when files exceed attachment limits", async (
     insertAttachmentReferences: () => false,
     createLocalFileFallbackPathResolver: () => (file) => pathsByFile.get(file) ?? null,
     insertLocalFileFallbackPaths,
+    isShellMode: false,
   } satisfies IntakeInput;
 
   let intake!: Intake;
@@ -650,6 +656,7 @@ it("adds a pasted file whose held match was removed while a path fallback ran", 
         pendingUserInputs: [],
         supportsQuestionAttachments: false,
         isLiteralPendingAnswer: false,
+        isShellMode: false,
         projectSelectionRequired: false,
         questionAttachmentTarget: null,
         attachmentTargetKey: target,

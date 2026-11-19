@@ -1,3 +1,4 @@
+import { cn } from "../../lib/cn";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
@@ -41,7 +42,21 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { Keyboard, Platform, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, View } from "react-native";
+import { composerDraftIsShellCommand } from "@t3tools/client-runtime/user-shell-command";
+import {
+  droppedShellPrefixSpaces,
+  selectionAfterDroppedShellPrefixSpaces,
+  shellCommandFromPrompt,
+} from "@t3tools/shared/shellCommand";
+import {
+  SHELL_COMMAND_PLACEHOLDER,
+  SHELL_COMMANDS_OFF,
+  deletesLoneShellPrefix,
+  keepQueuedCommandPrefix,
+  pasteStartsShellCommand,
+} from "../../lib/composerShellCommand";
+import { useCanRunShellCommands } from "../../state/shell-commands";
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -169,6 +184,9 @@ export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
 
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 
+// Shell mode's monospace face; the native editors resolve it by name.
+const SHELL_COMMAND_FONT_FAMILY = Platform.OS === "ios" ? "Menlo" : "monospace";
+
 export interface ThreadComposerProps {
   readonly isDraft?: boolean;
   readonly canOperateThread: boolean;
@@ -210,6 +228,8 @@ export interface ThreadComposerProps {
   readonly draftKey?: string;
   readonly queuedEdit?: {
     readonly edit: QueuedRunEdit;
+    /** The queued message is a `! cmd`; its kind can't change while editing. */
+    readonly shellCommand: boolean;
     readonly saving: boolean;
     readonly onRemoveExistingAttachment: (attachmentId: string) => void;
   } | null;
@@ -307,7 +327,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const { themeVariables: materialTheme } = useAppearancePreferences();
   const composerPanel = materialTheme["--color-composer-panel"];
   const navigation = useNavigation();
-  const foregroundColor = useUniwindTheme()["--color-foreground"];
+  const uniwindTheme = useUniwindTheme();
+  const foregroundColor = uniwindTheme["--color-foreground"];
   const bodyText = useComposerTextRole();
   const fallbackInputRef = useRef<ComposerEditorHandle>(null);
   const inputRef = props.editorRef ?? fallbackInputRef;
@@ -341,18 +362,60 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const composerOwnerKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
   const composerDraftKey = props.draftKey ?? composerOwnerKey;
   const readResetGeneration = useComposerDraftResetGeneration(composerDraftKey);
+  const composerDraft = useComposerDraft(composerDraftKey);
   const {
     text: draftMessage,
     attachments: draftAttachments,
     context: draftContext,
-  } = useComposerDraft(composerDraftKey);
+  } = composerDraft;
   const queuedEdit = props.queuedEdit ?? null;
   const ownsActiveDraft = () =>
     props.isDraft || getQueuedRunEdit(composerOwnerKey)?.runId === queuedEdit?.edit.runId;
   const queuedEditAttachments =
     queuedEdit === null ? [] : keptQueuedEditAttachments(queuedEdit.edit, draftContext);
+  // Without terminal access or the environment's opt-in a newly typed `!` is plain text. A queued
+  // edit keeps its message's kind, so a queued message's `!` stays prose too.
+  const canRunShellCommands =
+    useCanRunShellCommands(props.environmentId) && queuedEdit?.shellCommand !== false;
+  // The draft's own flag decides, so a command drafted before shell commands became unavailable
+  // still shows as one, and can't be sent until its `!` goes.
+  const isShellMode =
+    queuedEdit?.shellCommand ??
+    composerDraftIsShellCommand({ prompt: draftMessage, shellMode: composerDraft.shellMode });
+  const shellCommandsOff = isShellMode && !canRunShellCommands;
+  // Until both the feature and this draft's shell mode are off, edits take the shell-aware
+  // handlers; otherwise the composer handles text exactly as it did before shell commands.
+  const shellFeatureActive = canRunShellCommands || isShellMode;
+  // Per draft: switching to a thread whose draft is in the other mode is not a mode change.
+  const announcedShellModeRef = useRef({ draftKey: composerDraftKey, shellMode: isShellMode });
+  // The editor reports its caret right after the text it reported; an edit the draft rewrote
+  // (a dropped space after the `!`, a restored lone `!`) moves it.
+  const adjustNextSelectionRef = useRef<
+    ((selection: { start: number; end: number }) => { start: number; end: number }) | null
+  >(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- announces a shell mode switch to the native screen reader
+  useEffect(() => {
+    const announced = announcedShellModeRef.current;
+    announcedShellModeRef.current = { draftKey: composerDraftKey, shellMode: isShellMode };
+    if (announced.draftKey !== composerDraftKey || announced.shellMode === isShellMode) return;
+    AccessibilityInfo.announceForAccessibility(
+      isShellMode ? messages(msg("Shell mode")) : messages(msg("Message mode")),
+    );
+  }, [composerDraftKey, isShellMode, messages]);
+  const keepQueuedEditKind = (text: string) =>
+    queuedEdit?.shellCommand === true ? keepQueuedCommandPrefix(text) : { text, shift: 0 };
+  const refuseShellAttachment = () =>
+    Dialog.alert(
+      messages(msg("Commands can't include attachments")),
+      queuedEdit?.shellCommand === true
+        ? messages(msg("A queued command stays a command."))
+        : messages(msg("Delete the leading ! to send a message instead.")),
+    );
+  // A lone `!` in shell mode has nothing to run, like an empty prompt.
   const hasContent =
-    draftMessage.trim().length > 0 ||
+    (isShellMode
+      ? shellCommandFromPrompt(draftMessage) !== null
+      : draftMessage.trim().length > 0) ||
     draftAttachments.length > 0 ||
     queuedEditAttachments.length > 0;
   const showStopAction = !hasContent && props.canStopThread && queuedEdit === null;
@@ -522,6 +585,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     hasThread: !props.isDraft,
     hasCompactableConversation: props.hasCompactableConversation,
     onChangeDraftMessage: props.onChangeDraftMessage,
+    // A command has no slash commands, mentions or skills.
+    enabled: !isShellMode,
     offersUsageLimits: usageLimitsOffered,
     onUsageLimits:
       usageLimitsOffered && draftAttachments.length === 0 ? openUsageLimits : undefined,
@@ -593,7 +658,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     readSelection: () => captureComposerDraftInsertion(composerDraftKey),
     hidden: props.hidden,
     onChangeDraftMessage: (text, selection) => {
-      setComposerDraftText(composerDraftKey, text);
+      setComposerDraftText(composerDraftKey, text, { canRunShellCommands });
       rememberComposerDraftSelection(composerDraftKey, text, selection);
     },
     onChangeSelection: composerMenu.onSelectionChange,
@@ -650,9 +715,23 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     isExpanded ||
     stripAttachments.some((attachment) => voiceMessageDuration(attachment) !== null) ||
     queuedEditAttachments.some((attachment) => voiceMessageDuration(attachment) !== null);
+  // Shell mode has its own placeholder and never offers the next prompt.
   const offeredPromptSuggestion =
-    draftMessage.length === 0 ? (props.promptSuggestion ?? null) : null;
-  const editorPlaceholder = offeredPromptSuggestion ?? props.placeholder;
+    draftMessage.length === 0 && !isShellMode ? (props.promptSuggestion ?? null) : null;
+  // Mobile has no Tab key; a leading space has no other use in an empty draft.
+  const acceptsPromptSuggestion = (text: string) => {
+    if (offeredPromptSuggestion === null || (text !== " " && text !== "\u3000")) return false;
+    const end = offeredPromptSuggestion.length;
+    props.onChangeDraftMessage(offeredPromptSuggestion);
+    // The typed space's caret is reported next and would be paired with the suggestion.
+    acceptedSuggestionRef.current = offeredPromptSuggestion;
+    // UIKit places its caret after the typed space once this edit returns.
+    requestAnimationFrame(() => inputRef.current?.setSelection({ start: end, end }));
+    return true;
+  };
+  const editorPlaceholder = isShellMode
+    ? messages(SHELL_COMMAND_PLACEHOLDER)
+    : (offeredPromptSuggestion ?? props.placeholder);
   const editorPlaceholderHint = offeredPromptSuggestion === null ? undefined : gt`Space to use`;
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
   const showsCommandMenu =
@@ -709,6 +788,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const contextImports = useAtomValue(composerContextImportsAtom);
   const sendBlockedReason =
     (queuedEdit?.saving === true ? gt`Saving…` : null) ??
+    (shellCommandsOff ? messages(SHELL_COMMANDS_OFF) : null) ??
     props.sendBlockedReason ??
     (pendingPastedTextAttachmentCount > 0 ? gt`Attaching pasted text` : null) ??
     attachmentBlockReason;
@@ -1086,9 +1166,18 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             onPress={openSettings}
           />
         ) : null}
+        {shellCommandsOff ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            className="px-3 py-2 text-xs text-foreground-muted"
+          >
+            {messages(SHELL_COMMANDS_OFF)}
+          </Text>
+        ) : null}
 
         <ComposerSurface
           animateLayout={false}
+          tintColor={isShellMode ? uniwindTheme["--color-shell-tint"] : undefined}
           style={{
             borderRadius: usesLargeControls ? 31 : 27,
             borderCurve: "circular",
@@ -1120,22 +1209,25 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               setCompactRowWidth(event.nativeEvent.layout.width);
             }}
           >
-            <View className="flex-row items-end">
-              <ComposerAttachmentButton
-                size={usesLargeControls ? "large" : "regular"}
-                disabled={isEditorLocked}
-                supportsFiles={
-                  props.serverConfig?.environment.capabilities.fileAttachments !== undefined
-                }
-                onPickMedia={props.onPickDraftMedia}
-                onPickFiles={props.onPickDraftFiles}
-                {...(canAddSecret
-                  ? {
-                      onAddSecret: () =>
-                        openAddSecret(captureComposerDraftInsertion(composerDraftKey)),
-                    }
-                  : {})}
-              />
+            <View className={cn("flex-row items-end", isShellMode && "ps-3")}>
+              {/* A command can't carry files, so shell mode has no attachment button. */}
+              {isShellMode ? null : (
+                <ComposerAttachmentButton
+                  size={usesLargeControls ? "large" : "regular"}
+                  disabled={isEditorLocked}
+                  supportsFiles={
+                    props.serverConfig?.environment.capabilities.fileAttachments !== undefined
+                  }
+                  onPickMedia={props.onPickDraftMedia}
+                  onPickFiles={props.onPickDraftFiles}
+                  {...(canAddSecret
+                    ? {
+                        onAddSecret: () =>
+                          openAddSecret(captureComposerDraftInsertion(composerDraftKey)),
+                      }
+                    : {})}
+                />
+              )}
               {addingSecret ? (
                 <ComposerAddSecretSheet
                   environmentId={props.environmentId}
@@ -1192,36 +1284,79 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   value={draftMessage}
                   // The save uses a draft snapshot; further typing would be discarded on success.
                   readOnly={isEditorLocked}
+                  shellMode={isShellMode}
                   onContextPasteStart={nativePasteSubmit.beginContextPaste}
                   acceptPendingContextPaste={voiceInput.sendPending && !composerLocked}
                   skills={composerMenu.skills}
                   selection={composerMenu.selection}
                   dictationEdit={voiceInput.dictationEdit}
-                  onChangeText={(text) => {
-                    perfProbe?.key();
-                    // Native readOnly blocks new input. Events already accepted before a queued send still belong to this draft.
-                    if (composerLocked || !ownsActiveDraft()) return;
-                    // Mobile has no Tab key; a leading space has no other use in an empty draft.
-                    if (offeredPromptSuggestion !== null && (text === " " || text === "\u3000")) {
-                      const end = offeredPromptSuggestion.length;
-                      props.onChangeDraftMessage(offeredPromptSuggestion);
-                      // The typed space's caret is reported next and would be paired with the suggestion.
-                      acceptedSuggestionRef.current = offeredPromptSuggestion;
-                      // UIKit places its caret after the typed space once this edit returns.
-                      requestAnimationFrame(() =>
-                        inputRef.current?.setSelection({ start: end, end }),
-                      );
-                      return;
-                    }
-                    const previous = getComposerDraftSnapshot(composerDraftKey).text;
-                    props.onChangeDraftMessage(text);
-                    offerToSecurePastedKeys(previous, text);
-                  }}
-                  onSelectionChange={(selection) => {
+                  onChangeText={
+                    shellFeatureActive
+                      ? (editedText) => {
+                          perfProbe?.key();
+                          adjustNextSelectionRef.current = null;
+                          // Native readOnly blocks new input. Events already accepted before a queued send still belong to this draft.
+                          if (composerLocked || !ownsActiveDraft()) return;
+                          if (acceptsPromptSuggestion(editedText)) return;
+                          const previous = getComposerDraftSnapshot(composerDraftKey).text;
+                          if (
+                            queuedEdit === null &&
+                            deletesLoneShellPrefix({
+                              previousText: previous,
+                              shellMode: isShellMode,
+                              nextText: editedText,
+                            })
+                          ) {
+                            setComposerDraftText(composerDraftKey, "!", { shellMode: false });
+                            adjustNextSelectionRef.current = () => ({ start: 1, end: 1 });
+                            return "!";
+                          }
+                          const { text, shift } = keepQueuedEditKind(editedText);
+                          props.onChangeDraftMessage(text);
+                          const stored = getComposerDraftSnapshot(composerDraftKey);
+                          if (
+                            !isShellMode &&
+                            !composerDraftIsShellCommand({
+                              prompt: stored.text,
+                              shellMode: stored.shellMode,
+                            })
+                          ) {
+                            offerToSecurePastedKeys(previous, stored.text);
+                          }
+                          const storedText = stored.text;
+                          const dropped = droppedShellPrefixSpaces({
+                            typedText: text,
+                            storedText,
+                          });
+                          if (dropped === 0 && shift === 0) return;
+                          adjustNextSelectionRef.current = (selection) =>
+                            selectionAfterDroppedShellPrefixSpaces(
+                              { start: selection.start + shift, end: selection.end + shift },
+                              dropped,
+                            );
+                          return storedText;
+                        }
+                      : (text) => {
+                          perfProbe?.key();
+                          // Native readOnly blocks new input. Events already accepted before a queued send still belong to this draft.
+                          if (composerLocked || !ownsActiveDraft()) return;
+                          if (acceptsPromptSuggestion(text)) return;
+                          const previous = getComposerDraftSnapshot(composerDraftKey).text;
+                          props.onChangeDraftMessage(text);
+                          offerToSecurePastedKeys(previous, text);
+                        }
+                  }
+                  // Stays wrapped when the feature turns off: the lone `!` restored by Backspace
+                  // can end shell mode between its change event and the caret that follows it.
+                  onSelectionChange={(nextSelection) => {
+                    const adjust = adjustNextSelectionRef.current;
+                    adjustNextSelectionRef.current = null;
                     const accepted = acceptedSuggestionRef.current;
                     acceptedSuggestionRef.current = null;
                     if (accepted === null) {
-                      composerMenu.onSelectionChange(selection);
+                      composerMenu.onSelectionChange(
+                        adjust ? adjust(nextSelection) : nextSelection,
+                      );
                       return;
                     }
                     const caret = { start: accepted.length, end: accepted.length };
@@ -1230,6 +1365,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   }}
                   onPasteImages={(uris) => {
                     if (isEditorLocked) return;
+                    if (isShellMode) {
+                      refuseShellAttachment();
+                      return;
+                    }
                     void nativePasteSubmit.pasteImages(uris);
                   }}
                   onPasteImagesPending={nativePasteSubmit.imagesPending}
@@ -1241,9 +1380,24 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                         selection: paste.selection,
                         text: paste.text,
                       });
-                      const selection = { start: insertion.cursor, end: insertion.cursor };
-                      props.onChangeDraftMessage(insertion.value);
-                      composerMenu.onSelectionChange(selection);
+                      const { text, shift } = keepQueuedEditKind(insertion.value);
+                      const selection = {
+                        start: insertion.cursor + shift,
+                        end: insertion.cursor + shift,
+                      };
+                      props.onChangeDraftMessage(text);
+                      if (!shellFeatureActive) {
+                        composerMenu.onSelectionChange(selection);
+                        return;
+                      }
+                      // A command drops the spaces pasted after its `!`.
+                      const dropped = droppedShellPrefixSpaces({
+                        typedText: text,
+                        storedText: getComposerDraftSnapshot(composerDraftKey).text,
+                      });
+                      composerMenu.onSelectionChange(
+                        selectionAfterDroppedShellPrefixSpaces(selection, dropped),
+                      );
                     };
                     const capabilities = props.serverConfig?.environment.capabilities;
                     const advertisedMax = capabilities?.fileAttachments?.maxUploadBytes;
@@ -1256,6 +1410,27 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                         Math.max(0, paste.selection.end - paste.selection.start) +
                         paste.text.length >
                       PROVIDER_SEND_TURN_MAX_INPUT_CHARS;
+                    // A command has to be in the text to run, so it never folds into a file.
+                    if (
+                      isShellMode ||
+                      (canRunShellCommands &&
+                        queuedEdit === null &&
+                        pasteStartsShellCommand({
+                          value: paste.value,
+                          selection: paste.selection,
+                          text: paste.text,
+                        }))
+                    ) {
+                      if (wouldExceedInputLimit) {
+                        Dialog.alert(
+                          messages(msg("Pasted text is too large for this command")),
+                          messages(msg("Remove some text, then paste again.")),
+                        );
+                        return;
+                      }
+                      insertPaste();
+                      return;
+                    }
                     const retained = getComposerDraftAfterSelection(composerDraftKey, {
                       text: paste.value,
                       ...paste.selection,
@@ -1315,6 +1490,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   textStyle={{
                     ...bodyText,
                     color: foregroundColor,
+                    ...(isShellMode ? { fontFamily: SHELL_COMMAND_FONT_FAMILY } : {}),
                   }}
                 />
               </Animated.View>
