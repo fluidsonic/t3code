@@ -10,7 +10,9 @@ const WORKSPACE_PREPARATION_INPUT = "Preparing workspace";
 
 export function turnItemIsWorkspacePreparation(item: OrchestrationV2TurnItem): boolean {
   return (
-    (item.type === "command_execution" && item.input === WORKSPACE_PREPARATION_INPUT) ||
+    (item.type === "command_execution" &&
+      item.userShellMessageId === undefined &&
+      item.input === WORKSPACE_PREPARATION_INPUT) ||
     (item.status === "cancelled" &&
       (item.type === "run_interrupt_request" ||
         item.type === "run_interrupt_result" ||
