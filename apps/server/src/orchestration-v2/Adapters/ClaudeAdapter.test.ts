@@ -1814,7 +1814,10 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       yield* h.startTurn("Run node.");
       assert.equal(h.claude.latestOptions()?.permissionMode, "acceptEdits");
 
-      const command = { command: "node -e 'console.log(42)'" };
+      const command = {
+        command: "node -e 'console.log(42)'",
+        description: "Print the answer with Node",
+      };
       const decision = yield* h.claude
         .requestToolPermission({
           toolName: "Bash",
@@ -1838,6 +1841,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         approval.turnItem.type === "approval_request" ? approval.turnItem.prompt : undefined,
         command.command,
       );
+      assert.equal(approval.turnItem.title, command.description);
 
       yield* h.runtime.respondToRuntimeRequest({ requestId: first.req.id, decision: "accept" });
       assert.equal((yield* Fiber.join(decision))?.behavior, "allow");
