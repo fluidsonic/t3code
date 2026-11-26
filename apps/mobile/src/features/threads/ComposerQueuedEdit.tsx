@@ -25,9 +25,7 @@ export function ComposerQueuedEditBanner(props: {
         label={gt`Cancel`}
         tone="text"
         accessibilityLabel={
-          props.shellCommand
-            ? gt`Cancel editing queued command`
-            : gt`Cancel editing queued message`
+          props.shellCommand ? gt`Cancel editing queued command` : gt`Cancel editing queued message`
         }
         disabled={props.saving}
         onPress={props.onCancel}
