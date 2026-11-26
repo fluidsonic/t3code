@@ -582,18 +582,17 @@ describe("ChatMarkdown streaming", () => {
     }
   });
 
-  it("offers the command actions on untagged `! cmd` blocks and shell blocks only", async () => {
-    setup();
-    const actions = {
-      runCommand: vi.fn(),
-      editCommand: vi.fn(),
-      runInTerminal: vi.fn(),
-      editInTerminal: vi.fn(),
-      copyToTerminal: vi.fn(),
-      canCopyToTerminal: vi.fn(() => false),
-    };
-    using copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-    const message = (text: string, isStreaming = false) => (
+  const shellBlockActions = () => ({
+    runCommand: vi.fn(),
+    editCommand: vi.fn(),
+    runInTerminal: vi.fn(),
+    editInTerminal: vi.fn(),
+    copyToTerminal: vi.fn(),
+    canCopyToTerminal: vi.fn(() => false),
+  });
+  const shellBlockMessage =
+    (actions: ReturnType<typeof shellBlockActions>) =>
+    (text: string, isStreaming = false) => (
       <ChatMarkdown
         cwd="/tmp/project"
         text={text}
@@ -601,53 +600,78 @@ describe("ChatMarkdown streaming", () => {
         codeBlockShellActions={actions}
       />
     );
+  const clickMenuAction = async (container: HTMLElement, name: string) => {
+    await userEvent.click(menuButtons(container)[0]!);
+    await userEvent.click(page.getByRole("menuitem", { name }));
+  };
+
+  it("offers the command actions on untagged `! cmd` blocks once they finish", async () => {
+    setup();
+    const actions = shellBlockActions();
+    using copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const message = shellBlockMessage(actions);
     await using screen = await render(message("```\n! npm test\n", true));
     const { container, rerender } = screen;
-    const runCommandButtons = () => runButtons(container);
-    expect(runCommandButtons()).toHaveLength(0);
+    expect(runButtons(container)).toHaveLength(0);
 
     await rerender(message("```\n! npm test\n```"));
     expect(buttonsLabelled(container, "Run in terminal")).toHaveLength(0);
-    await act(async () => runCommandButtons()[0]!.click());
+    await act(async () => runButtons(container)[0]!.click());
     expect(actions.runCommand).toHaveBeenCalledExactlyOnceWith("npm test");
 
-    const menuAction = async (name: string) => {
-      await userEvent.click(menuButtons(container)[0]!);
-      await userEvent.click(page.getByRole("menuitem", { name }));
-    };
-    await menuAction("Edit in the composer");
+    await clickMenuAction(container, "Edit in the composer");
     expect(actions.editCommand).toHaveBeenCalledExactlyOnceWith("npm test");
-    await menuAction("Copy command");
+    await clickMenuAction(container, "Copy command");
     expect(copy).toHaveBeenCalledExactlyOnceWith("npm test");
-    await menuAction("Edit in terminal");
+    await clickMenuAction(container, "Edit in terminal");
     expect(actions.editInTerminal).toHaveBeenCalledExactlyOnceWith("npm test");
-    await menuAction("Run in terminal");
+    await clickMenuAction(container, "Run in terminal");
     expect(actions.runInTerminal).toHaveBeenCalledExactlyOnceWith("npm test");
-    // Copying to a terminal is offered only while one is on screen when the menu opens.
+  });
+
+  it("offers copying a `! cmd` block to a terminal only while one is on screen", async () => {
+    setup();
+    const actions = shellBlockActions();
+    await using screen = await render(shellBlockMessage(actions)("```\n! npm test\n```"));
+    const { container } = screen;
     await userEvent.click(menuButtons(container)[0]!);
     await expect.element(page.getByRole("menuitem", { name: "Copy command" })).toBeVisible();
     expect(page.getByRole("menuitem", { name: "Copy to active terminal" }).query()).toBeNull();
     await userEvent.keyboard("{Escape}");
     actions.canCopyToTerminal.mockReturnValue(true);
-    await menuAction("Copy to active terminal");
+    await clickMenuAction(container, "Copy to active terminal");
     expect(actions.copyToTerminal).toHaveBeenCalledExactlyOnceWith("npm test");
+  });
 
+  it("runs a shell block as written and a multi-line script as one group", async () => {
+    setup();
+    const actions = shellBlockActions();
+    const message = shellBlockMessage(actions);
     // A shell block runs as written: its `!` is negation.
-    await rerender(message("```bash\n! grep -q x f && echo missing\n```"));
-    await act(async () => runCommandButtons()[0]!.click());
+    await using screen = await render(message("```bash\n! grep -q x f && echo missing\n```"));
+    const { container, rerender } = screen;
+    await act(async () => runButtons(container)[0]!.click());
     expect(actions.runCommand).toHaveBeenLastCalledWith("! grep -q x f && echo missing");
-    await menuAction("Run in terminal");
+    await clickMenuAction(container, "Run in terminal");
     expect(actions.runInTerminal).toHaveBeenLastCalledWith("! grep -q x f && echo missing");
 
-    // A multi-line script would run line by line as it reached a terminal's prompt.
+    // A multi-line script would run line by line as it reached a terminal's prompt: it can't wait
+    // there to be edited, and runs as one group.
     await rerender(message("```sh\ncd web\nnpm run build\n```"));
-    await act(async () => runCommandButtons()[0]!.click());
+    await act(async () => runButtons(container)[0]!.click());
     expect(actions.runCommand).toHaveBeenLastCalledWith("cd web\nnpm run build");
     await userEvent.click(menuButtons(container)[0]!);
     await expect.element(page.getByRole("menuitem", { name: "Copy command" })).toBeVisible();
-    expect(page.getByRole("menuitem", { name: "Run in terminal" }).query()).toBeNull();
-    await userEvent.keyboard("{Escape}");
+    expect(page.getByRole("menuitem", { name: "Edit in terminal" }).query()).toBeNull();
+    await userEvent.click(page.getByRole("menuitem", { name: "Run in terminal" }));
+    expect(actions.runInTerminal).toHaveBeenLastCalledWith("{\ncd web\nnpm run build\n}");
+  });
 
+  it("offers no Run on other code blocks", async () => {
+    setup();
+    const message = shellBlockMessage(shellBlockActions());
+    await using screen = await render(message("```text\n! npm test\n```"));
+    const { container, rerender } = screen;
     for (const text of [
       "```text\n! npm test\n```",
       "```fish\n! npm test\n```",
@@ -656,11 +680,11 @@ describe("ChatMarkdown streaming", () => {
       "```\n! npm test\n> ok\n```",
       "```\nnpm test\n```",
       "```\n!\n```",
-      "```\n! echo safe \u202e#\n```",
+      "```\n! echo safe ‮#\n```",
       "```\n! npm test",
     ]) {
       await rerender(message(text));
-      expect(runCommandButtons()).toHaveLength(0);
+      expect(runButtons(container)).toHaveLength(0);
     }
   });
 
