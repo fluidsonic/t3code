@@ -2041,14 +2041,14 @@ it.effect.each([
 );
 
 it.effect.each([
-  { resume: "native resume", supportsNativeResume: true, minutes: 2 },
-  { resume: "native resume and a viewer", supportsNativeResume: true, viewed: true, minutes: 8 },
+  { resume: "native resume", supportsNativeResume: true, minutes: 30 },
+  { resume: "native resume and a viewer", supportsNativeResume: true, viewed: true, minutes: 30 },
   {
     resume: "native resume, its own process and a viewer",
     supportsNativeResume: true,
     shared: false,
     viewed: true,
-    minutes: 8,
+    minutes: 30,
   },
   { resume: "no native resume", supportsNativeResume: false, minutes: 30 },
   {
@@ -2122,10 +2122,8 @@ it.effect.each([
           Option.isSome(yield* manager.get(providerSessionId, { touchActivity: false })),
         );
         if (viewed) {
-          assert.deepEqual(
-            (yield* Ref.get(state)).unloadedNativeThreadIds,
-            shared ? ["before-clear"] : [],
-          );
+          // The replaced thread's own idle unload is as long as the session's.
+          assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, []);
         }
         yield* TestClock.adjust("1 second");
         assert.isFalse(yield* manager.isLive(providerSessionId));
@@ -2182,6 +2180,8 @@ it.effect("only the native thread that started a server stays loaded", () =>
       Effect.provide(
         layerTest({
           state,
+          // Upstream's idle unload: this fork keeps idle sessions for 30 minutes.
+          idleTimeoutMs: 2 * 60_000,
           runtime: { listenerLoadId: (thread) => thread.nativeThreadRef?.nativeId ?? undefined },
           portDiscoveryLayer: PortScanner.layerTestWith({
             hasAgentServerForThreads: (threads, scope) =>
@@ -2253,6 +2253,7 @@ it.effect.each(["completed", "stalled"] as const)(
           layerTest({
             state,
             capabilities: ExclusiveCapabilities,
+            idleTimeoutMs: 2 * 60_000,
             maxIdlePinMs: 4 * 60_000,
             prepareCompaction: () =>
               Deferred.succeed(started, undefined).pipe(
@@ -3140,7 +3141,7 @@ it.effect.each([
         assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["native-thread"]);
 
         yield* manager.detach({ providerSessionId, threadId: secondThreadId });
-        yield* TestClock.adjust("2 minutes");
+        yield* TestClock.adjust("30 minutes");
         assert.equal((yield* Ref.get(state)).closeCount, 1);
       });
 
@@ -4462,7 +4463,12 @@ it.effect.each(["release", "idle unload", "detach"] as const)(
       }).pipe(
         Effect.provide(
           Layer.merge(
-            layerTest({ state, hasPendingBackgroundWork: Effect.succeed(true) }),
+            layerTest({
+              state,
+              // Upstream's idle unload: this fork keeps idle sessions for 30 minutes.
+              idleTimeoutMs: 2 * 60_000,
+              hasPendingBackgroundWork: Effect.succeed(true),
+            }),
             layerTestDatabase,
           ),
         ),
