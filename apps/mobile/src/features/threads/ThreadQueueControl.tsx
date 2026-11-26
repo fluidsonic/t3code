@@ -403,7 +403,9 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                       </View>
                       {controls.isEditing ? (
                         <Text className="shrink-0 text-2xs uppercase tracking-wide text-primary">
-                          {gt({ context: "status badge on the queued message being edited" })`Editing`}
+                          {gt({
+                            context: "status badge on the queued message being edited",
+                          })`Editing`}
                         </Text>
                       ) : null}
                     </Pressable>

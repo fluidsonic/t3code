@@ -483,9 +483,7 @@ export function ShellCommandsCodeBlock(props: {
                 <ShellCommandRunButton
                   command={command}
                   runCommand={runCommand}
-                  {...(props.commands.length > 1
-                    ? { label: gt`Run ${{ command }}` }
-                    : {})}
+                  {...(props.commands.length > 1 ? { label: gt`Run ${{ command }}` } : {})}
                 />
               )}
               <ShellCommandMenu
