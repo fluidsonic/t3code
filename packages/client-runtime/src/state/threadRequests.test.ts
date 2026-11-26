@@ -112,6 +112,38 @@ describe("declining approvals before sending", () => {
     );
     expect(respond.mock.calls).toEqual([[approval.requestId, "decline", "Safer please."]]);
   });
+
+  it("explains an approval with the agent's description of the call", () => {
+    const pending = derivePendingThreadRequests({
+      runtimeRequests: [{ ...projection.runtimeRequests[0]!, kind: "command" }],
+      turnItems: [
+        {
+          id: TurnItemId.make("described-approval-item"),
+          threadId: v2Projection.thread.id,
+          runId: null,
+          nodeId,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 0,
+          status: "waiting",
+          title: "Remove the probe directory",
+          startedAt: v2Now,
+          completedAt: null,
+          updatedAt: v2Now,
+          type: "approval_request",
+          requestId,
+          requestKind: "command",
+          prompt: "rm -rf ~/probe",
+        },
+      ],
+    });
+    expect(pending.approvals[0]).toMatchObject({
+      detail: "rm -rf ~/probe",
+      explanation: "Remove the probe directory",
+    });
+  });
 });
 
 describe("pruning resolved user input drafts", () => {
