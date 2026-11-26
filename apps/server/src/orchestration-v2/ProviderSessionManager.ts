@@ -98,9 +98,11 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 
-const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
-// A runtime that cannot restore its session comes back as a summary of the thread, so it stays longer.
+const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+// A runtime that cannot restore its session comes back as a summary of the thread.
 const NO_RESUME_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+// A requested provider update closes the session anyway, so recheck it at upstream's shorter pace.
+const UPDATE_RECHECK_MS = 2 * 60 * 1000;
 const DEFAULT_MAX_IDLE_PIN_MS = 4 * 60 * 60 * 1000;
 const RELEASE_SCOPE_CLOSE_TIMEOUT_MS = 30 * 1000;
 /** Past adapters' own 10 s stop fallbacks, so they settle first when the provider answers at all. */
@@ -756,8 +758,9 @@ export const layerWithOptions = (
         );
         const startedAt =
           override === undefined && canResume ? yield* Clock.currentTimeMillis : undefined;
+        let interval = timeout;
         const wait = Effect.gen(function* () {
-          yield* Effect.sleep(Duration.millis(timeout));
+          yield* Effect.sleep(Duration.millis(interval));
           while (true) {
             const entry = (yield* Ref.get(sessions)).get(sessionKey(runtime.providerSessionId));
             if (entry?.runtime !== runtime) return false;
@@ -768,7 +771,7 @@ export const layerWithOptions = (
             const remaining = startedAt + policy.timeoutMs - (yield* Clock.currentTimeMillis);
             if (remaining <= 0) break;
             const invalidated = yield* policy.invalidated.pipe(
-              Effect.timeoutOption(Math.min(timeout, remaining)),
+              Effect.timeoutOption(Math.min(interval, remaining)),
             );
             if (Option.isSome(invalidated)) break;
           }
@@ -785,7 +788,10 @@ export const layerWithOptions = (
                 );
           if (!ready) return;
           // Keep listening across timer retries, but consume the update only once while pinned.
-          if (ready === "update") update = undefined;
+          if (ready === "update") {
+            update = undefined;
+            interval = Math.min(timeout, UPDATE_RECHECK_MS);
+          }
         } while ((yield* check) === "retry");
       });
       const maxIdlePinMs = Math.max(0, options.maxIdlePinMs ?? DEFAULT_MAX_IDLE_PIN_MS);
