@@ -11965,7 +11965,7 @@
   "e10f8500f62fc5f5": "Exécuter dans l’espace de travail de ce fil ?",
   "59e9d8c0114ef847": "Les commandes des blocs de code s’exécutent ici, et leur sortie est envoyée à l’agent, qui y répond. Cette question ne sera plus posée.",
   "890b662798f00182": "Aucune sortie.",
-  "410ca2b79a82f31f": ["Impossible de charger la sortie : ", {"i": 1, "v": "v"}],
+  "410ca2b79a82f31f": ["Impossible de charger la sortie : ", { "i": 1, "v": "v" }],
   "fc6012fd5e61997a": "Aucune sortie pour l’instant.",
   "dfa4d4014d701868": "Tout exécuter",
   "4e87e902dffe3485": "Exécuter",

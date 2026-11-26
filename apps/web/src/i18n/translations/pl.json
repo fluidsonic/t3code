@@ -10694,7 +10694,18 @@
   "dfa4d4014d701868": "Uruchom wszystkie",
   "7481ca5000a91e5e": "Już uruchomione; odpowiedź agenta czeka",
   "daf481cb1ddea17e": "Poleceń powłoki nie można tu edytować",
-  "4941d1545fe09c24": [["count", "plural", {"one": [["count"], " polecenie powłoki"], "few": [["count"], " polecenia powłoki"], "many": [["count"], " poleceń powłoki"], "other": [["count"], " polecenia powłoki"]}]],
+  "4941d1545fe09c24": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " polecenie powłoki"],
+        "few": [["count"], " polecenia powłoki"],
+        "many": [["count"], " poleceń powłoki"],
+        "other": [["count"], " polecenia powłoki"]
+      }
+    ]
+  ],
   "547168d0fceb1225": [["summary"], ", ukryj wynik"],
   "36a3343546a0bf97": [["summary"], ", pokaż wynik"],
   "ec8ccedd624be095": "Zatrzymaj polecenie",
