@@ -17,6 +17,8 @@ import {
   registerHiddenUpdateTap,
   runAppUpdateCheck,
 } from "../updates/app-updates";
+import { apkUpdateRepository } from "../updates/apk-updates";
+import { ApkUpdateRow } from "../updates/ApkUpdateRow";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -62,6 +64,7 @@ function AppSettingsSection() {
   const versionWithBuild = build ? `${version} (${build})` : version;
   const versionLabel = variantLabel ? `${versionWithBuild} · ${variantLabel}` : versionWithBuild;
   const updateCheckAvailable = isAppUpdateCheckAvailable();
+  const apkRepository = apkUpdateRepository();
   const busy =
     updateState === "checking" || updateState === "downloading" || updateState === "restarting";
 
@@ -115,11 +118,11 @@ function AppSettingsSection() {
         type="monochrome"
         weight="regular"
       />
-      <Text className="flex-1 text-lg text-foreground">
+      <Text className="text-lg text-foreground">
         <T>Version</T>
       </Text>
-      <View className="items-end">
-        <Text className="text-lg text-foreground-muted">{versionLabel}</Text>
+      <View className="flex-1 items-end">
+        <Text className="text-right text-lg text-foreground-muted">{versionLabel}</Text>
         {statusLabel ? (
           <Text className="text-xs text-foreground-muted/70">{statusLabel}</Text>
         ) : null}
@@ -149,6 +152,7 @@ function AppSettingsSection() {
       ) : (
         versionRow
       )}
+      {apkRepository ? <ApkUpdateRow repository={apkRepository} /> : null}
     </SettingsSection>
   );
 }
