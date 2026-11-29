@@ -942,6 +942,27 @@ function codexReasoningEffort(
   );
 }
 
+/**
+ * Where Git writes for a linked worktree: its own Git dir and the repository's shared one, both
+ * outside the checkout, in each spelling. Empty when `.git` is a directory or absent.
+ */
+export const linkedWorktreeGitDirectories = Effect.fn(
+  "CodexAdapterV2.linkedWorktreeGitDirectories",
+)(function* (fileSystem: FileSystem.FileSystem, path: Path.Path, folder: string) {
+  const read = (file: string) =>
+    fileSystem.readFileString(file).pipe(Effect.orElseSucceed(() => ""));
+  const pointer = (yield* read(path.join(folder, ".git"))).trim();
+  if (!pointer.startsWith("gitdir:")) return [];
+  const gitDir = path.resolve(folder, pointer.slice("gitdir:".length).trim());
+  const common = (yield* read(path.join(gitDir, "commondir"))).trim();
+  const directories = common === "" ? [gitDir] : [gitDir, path.resolve(gitDir, common)];
+  // Sandboxes check the real path; Git records whichever spelling created the worktree.
+  const realPaths = yield* Effect.forEach(directories, (directory) =>
+    fileSystem.realPath(directory).pipe(Effect.orElseSucceed(() => directory)),
+  );
+  return [...new Set([...directories, ...realPaths])];
+});
+
 export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTurnStartParams")(
   function* (input: {
     readonly nativeThreadId: string;
@@ -961,6 +982,8 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly configuredReasoningSummary?: CodexSchema.V2TurnStartParams__ReasoningSummary;
     /** The user's `[sandbox_workspace_write]` from the Codex config, when Codex applies it. */
     readonly configuredWorkspaceWrite?: CodexSchema.V2ConfigReadResponse__SandboxWorkspaceWrite;
+    /** Git directories outside the thread's folders, which a worktree commit writes to. */
+    readonly gitDirectories?: ReadonlyArray<string>;
   }) {
     const runtimeModeDefaults = codexRuntimeModeTurnDefaults(input.runtimePolicy.runtimeMode);
     const approvalPolicy =
@@ -981,7 +1004,10 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
               excludeSlashTmp: configured.exclude_slash_tmp ?? false,
             }
           : runtimeModeDefaults.sandboxPolicy;
-    const extraRoots = input.runtimePolicy.workspace?.extraRoots ?? [];
+    const extraRoots = [
+      ...(input.runtimePolicy.workspace?.extraRoots ?? []),
+      ...(input.gitDirectories ?? []),
+    ];
     const sandboxPolicy =
       baseSandboxPolicy?.type === "workspaceWrite" && extraRoots.length > 0
         ? {
@@ -2229,6 +2255,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
   adapterOptions: CodexAdapterV2Options,
 ) {
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+  const path = yield* Path.Path;
   // The elicitation handler shows T3 Code's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const readMcpSession = (threadId: ThreadId | null) =>
@@ -8349,6 +8376,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                       }).pipe(Effect.as(undefined)),
                     ),
                   );
+            const gitFolders = [
+              ...(turnInput.runtimePolicy.cwd === null ? [] : [turnInput.runtimePolicy.cwd]),
+              ...(turnInput.runtimePolicy.workspace?.folders ?? [])
+                .filter((folder) => folder.isGitRepository)
+                .map((folder) => folder.path),
+            ];
+            const gitDirectories = (yield* Effect.forEach(gitFolders, (folder) =>
+              linkedWorktreeGitDirectories(fileSystem, path, folder),
+            )).flat();
             const turnStartParams = yield* buildCodexTurnStartParams({
               cyberAccess: codexCyberAccess(models, turnInput.modelSelection.model),
               models,
@@ -8364,6 +8400,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ...(turnInput.appContext === undefined ? {} : { appContext: turnInput.appContext }),
               ...(configuredReasoningSummary === undefined ? {} : { configuredReasoningSummary }),
               ...(configuredWorkspaceWrite === undefined ? {} : { configuredWorkspaceWrite }),
+              ...(gitDirectories.length === 0 ? {} : { gitDirectories }),
             });
             const pendingTurn = { turnInput, hasPrompt: codexInput.length > 0 };
             yield* Ref.update(pendingRootTurns, (current) => {
