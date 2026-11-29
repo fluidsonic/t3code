@@ -1,3 +1,4 @@
 feed/
 signing.keychain-db
 .fl*
+android-signing.p12

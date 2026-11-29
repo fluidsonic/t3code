@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Rebuilds `fluidsonic/main` from upstream main plus every `fork/<order>-<name>` branch on origin,
 // then builds "T3 Code (Marc).app" and releases it on the fork as a zip, a dmg and latest-mac.yml,
-// with upstream and fork changes as notes. Installed apps on any Mac update from the latest release.
+// plus an Android APK, with upstream and fork changes as notes. Installed apps on any Mac update from
+// the latest release; the Android app offers it in Settings > About.
 //
 //   node fork-sync.ts              sync, check, push, build, release
 //   node fork-sync.ts --dry-run    sync and check only; push and build nothing
@@ -10,6 +11,7 @@
 //                                  what they add since the last release, to scan before anything runs it
 //   node fork-sync.ts --reviewed   sync onto exactly what `review` pinned, not the latest upstream
 //   node fork-sync.ts install      install the newest local build now, quitting and reopening the app
+//   node fork-sync.ts apk          build the APK from the checkout and attach it to the latest release
 //   node fork-sync.ts serve        serve feed/ on 127.0.0.1 for builds from before the GitHub feed
 //
 // Branch scheme (the branch list is the source of truth):
@@ -44,6 +46,11 @@ const FEED_URL = `https://github.com/${FORK_REPO}/releases/latest/download`;
 // requirement; ad-hoc signatures never match, so every build is signed with one local identity.
 const SIGNING_KEYCHAIN = join(META, "signing.keychain-db");
 const SIGNING_NAME = "T3 Code Marc Local Signing";
+// Android installs an update only when it's signed with the same key as the installed app.
+const ANDROID_PACKAGE = "io.fluidsonic.t3marc";
+const ANDROID_KEYSTORE = join(META, "android-signing.p12");
+const ANDROID_KEY_ALIAS = "t3marc";
+const ANDROID_KEY_PASSWORD = "t3marc";
 
 // What `review` pinned: `upstream` and `pr-<number>`.
 const REVIEW_REFS = "refs/fork-review";
@@ -225,6 +232,8 @@ function sync() {
   git("push", "--quiet", "--force", "origin", INTEGRATION);
 
   const { version, assets } = publish(build(), notes);
+  const apk = buildAndroid(version);
+  if (apk) assets.push(apk);
   const release = exec("gh", [
     "release", "create", `v${version}`, "-R", FORK_REPO, "--target", git("rev-parse", INTEGRATION),
     "--title", `${PRODUCT_NAME} ${version}`, "--notes", notes, ...assets,
@@ -407,6 +416,69 @@ function build(): { app: string; version: string } {
   return { app, version };
 }
 
+/**
+ * Builds the release APK for 64-bit ARM phones as the same version, or reports why not: the Mac
+ * release ships either way.
+ */
+function buildAndroid(version: string): string | null {
+  const mobile = join(REPO, "apps/mobile");
+  const android = join(mobile, "android");
+  const androidEnv = {
+    ...env,
+    APP_VARIANT: "production",
+    EXPO_NO_GIT_STATUS: "1",
+    T3CODE_MOBILE_APP_NAME: PRODUCT_NAME,
+    T3CODE_MOBILE_ANDROID_PACKAGE: ANDROID_PACKAGE,
+    T3CODE_MOBILE_VERSION: version,
+    // Android only installs a higher version code; minutes since 1970 fit its 32 bits until 6053.
+    T3CODE_MOBILE_ANDROID_VERSION_CODE: String(Math.floor(Date.now() / 60_000)),
+    T3CODE_MOBILE_UPDATE_REPOSITORY: FORK_REPO,
+    // Upstream's over-the-air updates would replace the fork's JavaScript with upstream's.
+    T3CODE_MOBILE_UPDATES_ENABLED: "0",
+  };
+  const run = (cmd: string, argv: string[], cwd: string) =>
+    spawnSync(cmd, argv, { cwd, stdio: "inherit", env: androidEnv }).status === 0;
+  if (!existsSync(ANDROID_KEYSTORE)) {
+    if (!run("keytool", [
+      "-genkeypair", "-keystore", ANDROID_KEYSTORE, "-storetype", "PKCS12", "-alias", ANDROID_KEY_ALIAS,
+      "-keyalg", "RSA", "-keysize", "4096", "-validity", "36500", "-dname", `CN=${SIGNING_NAME}`,
+      "-storepass", ANDROID_KEY_PASSWORD, "-keypass", ANDROID_KEY_PASSWORD,
+    ], META)) {
+      report.push("Android: couldn't create the signing key, so the release has no APK");
+      return null;
+    }
+    report.push(`created the Android signing key in ${ANDROID_KEYSTORE}; install the APK once by hand`);
+  }
+  const built =
+    run("vp", ["exec", "expo", "prebuild", "--clean", "--platform", "android", "--no-install"], mobile) &&
+    run(join(android, "gradlew"), [
+      "app:assembleRelease", "-PreactNativeArchitectures=arm64-v8a",
+      `-Pandroid.injected.signing.store.file=${ANDROID_KEYSTORE}`,
+      `-Pandroid.injected.signing.store.password=${ANDROID_KEY_PASSWORD}`,
+      `-Pandroid.injected.signing.key.alias=${ANDROID_KEY_ALIAS}`,
+      `-Pandroid.injected.signing.key.password=${ANDROID_KEY_PASSWORD}`,
+    ], android);
+  const output = join(android, "app/build/outputs/apk/release/app-release.apk");
+  if (!built || !existsSync(output)) {
+    report.push("Android: the APK build failed, so the release has no APK");
+    return null;
+  }
+  mkdirSync(FEED_DIR, { recursive: true });
+  const apk = join(FEED_DIR, `T3-Code-Marc-${version}-arm64.apk`);
+  step("cp", [output, apk]);
+  return apk;
+}
+
+/** For a release whose Android build failed: builds the checkout as its version and attaches the APK. */
+function attachApk() {
+  const tag = exec("gh", ["release", "view", "-R", FORK_REPO, "--json", "tagName", "-q", ".tagName"]);
+  if (!tag.ok) fail(`couldn't read the latest release: ${tag.err}`);
+  const apk = buildAndroid(tag.out.replace(/^v/, "")) ?? fail("the APK build failed");
+  const upload = exec("gh", ["release", "upload", tag.out, "-R", FORK_REPO, "--clobber", apk]);
+  if (!upload.ok) fail(`couldn't attach the APK to ${tag.out}: ${upload.err}`);
+  report.push(`attached ${basename(apk)} to ${tag.out}`);
+}
+
 /** Creates the local signing identity on first use; it must stay the same across builds. */
 function signingIdentity(): string {
   if (!existsSync(SIGNING_KEYCHAIN)) {
@@ -472,6 +544,7 @@ function publish({ app, version }: { app: string; version: string }, notes: stri
   for (const old of feedBuilds().slice(2)) {
     rmSync(join(FEED_DIR, `${old}.zip`), { force: true });
     rmSync(join(FEED_DIR, `${old}.dmg`), { force: true });
+    rmSync(join(FEED_DIR, `${old}.apk`), { force: true });
   }
   return { version, assets: [zip, dmg, yml] };
 }
@@ -545,6 +618,7 @@ try {
   else {
     if (args[0] === "install") install();
     else if (args[0] === "review") review(args[1]);
+    else if (args[0] === "apk") attachApk();
     else sync();
     console.log(`\nfork-sync: ok\n${report.map((line) => `- ${line}`).join("\n")}`);
   }

@@ -11,6 +11,7 @@
 node fork-sync.ts            # sync, check, push, build, and release on fluidsonic/t3code
 node fork-sync.ts --dry-run  # sync and check only
 node fork-sync.ts install    # install the newest local build now, quitting and reopening the app
+node fork-sync.ts apk        # build the APK from the checkout and attach it to the latest release
 node fork-sync.ts review     # pin upstream main and tracked PR heads; print the new code since the last release
 node fork-sync.ts --reviewed # sync onto exactly what review pinned
 ```
@@ -29,6 +30,15 @@ build directly. `feed/` keeps the last two builds locally.
 
 To install on another Mac, open the dmg from the latest release and drag the app to Applications. The
 app isn't notarized, so the first launch needs Open Anyway in System Settings > Privacy & Security.
+
+Each release also carries an arm64 APK of the mobile app as `io.fluidsonic.t3marc`, so it installs next
+to the official app. Install the first one from the release by hand; after that, Settings > About >
+Check for updates downloads the latest release's APK and hands it to Android's installer. Upstream's
+over-the-air updates are off, push notifications don't arrive (T3's Firebase project only knows the
+official app), and T3 Connect sign-in may not work. A failed Android build doesn't stop the Mac release;
+fix it, then run `apk` from `fluidsonic/main`. Android installs an update only when it's signed like the
+installed app, so keep `android-signing.p12`, which the first build creates, and copy it along with
+`signing.keychain-db`.
 
 macOS only accepts an update signed like the running app, so every build is signed with one
 self-signed identity in `signing.keychain-db`, which the first sync creates. Don't delete it, and
