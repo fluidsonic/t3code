@@ -1439,6 +1439,7 @@
   "8970e5abf453eb43": "The desktop app on this machine closes and relaunches to update.",
   "8333c0f3842c63a9": "Restarts T3 Code. Running threads may be interrupted.",
   "513d89bb3dc1272b": ["Get help from ", ["organization"]],
+  "785d723afe13e35d": "Check for updates",
   "6b6453201faee1da": "Can't be updated from here",
   "98221e86b713e652": "Checking…",
   "72dea87608e4858d": ["Update to ", ["version"]],
