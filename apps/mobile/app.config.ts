@@ -234,7 +234,8 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
 const config: ExpoConfig = {
-  name: variant.appName,
+  // Fork builds install next to the official app and update from their own GitHub releases.
+  name: repoEnv.T3CODE_MOBILE_APP_NAME ?? variant.appName,
   slug: "t3-code",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
@@ -300,7 +301,10 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: variant.androidPackage,
+    package: repoEnv.T3CODE_MOBILE_ANDROID_PACKAGE ?? variant.androidPackage,
+    ...(repoEnv.T3CODE_MOBILE_ANDROID_VERSION_CODE
+      ? { versionCode: Number(repoEnv.T3CODE_MOBILE_ANDROID_VERSION_CODE) }
+      : {}),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
@@ -478,6 +482,7 @@ const config: ExpoConfig = {
   ],
   extra: {
     appVariant: APP_VARIANT,
+    apkUpdateRepository: repoEnv.T3CODE_MOBILE_UPDATE_REPOSITORY ?? null,
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
     relay: {
       url: repoEnv.T3CODE_RELAY_URL ?? null,
