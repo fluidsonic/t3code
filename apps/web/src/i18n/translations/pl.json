@@ -13240,5 +13240,8 @@
   "9a0d4e2bbb72187d": "Aby podnieść blok, naciśnij Spację lub Enter. Przesuwaj go strzałkami, upuść Spacją lub Enterem, a anuluj Escape.",
   "e4ed2fe1630d8098": "{item} jest nad {target}.",
   "b0fd34adb523d69c": "Upuszczono {item} na {target}.",
-  "f8dbc1bf18416476": "{item} wrócił na swoje miejsce."
+  "f8dbc1bf18416476": "{item} wrócił na swoje miejsce.",
+  "e7fb4bcd4c70fd94": "Ta strona uległa awarii.",
+  "4fc063fef1780a63": "Ta strona uległa awarii",
+  "67fc00623dd5fcb9": "Odśwież ją w aplikacji desktopowej."
 }
