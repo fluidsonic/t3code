@@ -13288,5 +13288,8 @@
   "38785e57e9d383b9": "Lägg till projekt och flytta",
   "47d674b1232b75b5": "{count, plural, =1 {Sökte efter pull requests} other {Sökte efter pull requests {count} gånger}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Försökte söka efter pull requests} other {Försökte söka efter pull requests {count} gånger}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Söker efter pull requests} completed {Sökte efter pull requests} failed {Det gick inte att söka efter pull requests} declined {Sökning efter pull requests nekades} stopped {Sökning efter pull requests stoppades} other {Söker efter pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Söker efter pull requests} completed {Sökte efter pull requests} failed {Det gick inte att söka efter pull requests} declined {Sökning efter pull requests nekades} stopped {Sökning efter pull requests stoppades} other {Söker efter pull requests}}",
+  "e7fb4bcd4c70fd94": "Den här sidan kraschade.",
+  "4fc063fef1780a63": "Den här sidan kraschade",
+  "67fc00623dd5fcb9": "Läs in den igen i skrivbordsappen."
 }
