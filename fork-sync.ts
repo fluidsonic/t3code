@@ -371,11 +371,15 @@ function check() {
     process.stdout.write(compiled.stdout ?? "");
     fail("the React Compiler skips a web file; see the reactCompilerCoverage test output above");
   }
-  const result = spawnSync("node", ["scripts/check-changed.ts", "upstream/main"], { cwd: REPO, env, encoding: "utf8" });
+  // A topic that changes a shared package's manifest runs every test beside it, which outlasts
+  // check-changed's 15-minute default on a busy Mac.
+  const result = spawnSync("node", ["scripts/check-changed.ts", "--timeout", "2400", "upstream/main"], { cwd: REPO, env, encoding: "utf8" });
   process.stdout.write(result.stdout ?? "");
   process.stderr.write(result.stderr ?? "");
   if (result.status === 0) return;
   const output = `${result.stdout}\n${result.stderr}`;
+  const timedOut = [...output.matchAll(/^\s+TIMEOUT\s+([a-z:]+)/gm)].map((match) => match[1]);
+  if (timedOut.length > 0) fail(`checks timed out: ${timedOut.join(", ")}`);
   const failedSteps = [...output.matchAll(/^\s+FAIL\s+([a-z:]+)/gm)].map((match) => match[1]);
   if (failedSteps.some((name) => name !== "test")) fail(`checks failed: ${failedSteps.join(", ")}`);
   const failedTests = [...new Set([...output.matchAll(/^\s*FAIL\s+(?:\|[^|]+\|\s+)?(\S+ > .+)$/gm)].map((match) => match[1].trim()))];
