@@ -26,10 +26,13 @@ import {
   createEnvironmentCommand,
   createEnvironmentRpcCommand,
   environmentConnectionAtom,
+  withRpcPermissionGuard,
 } from "./runtime.ts";
 import { waitForTitleRegenerationOutcome } from "./threadTitleRegeneration.ts";
 import {
   type InterruptThreadTurnInput,
+  type EditQueuedRunInput,
+  type StartThreadTurnInput,
   type UpdateThreadMetadataInput,
   archiveThread,
   closeGuestShare,
@@ -55,6 +58,7 @@ import {
   setThreadInteractionMode,
   setThreadRuntimeMode,
   setThreadToolOverrides,
+  stopUserShellCommand,
   pinThread,
   reorderPinnedThread,
   reorderActiveThread,
@@ -433,13 +437,20 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     startTurn: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:start-turn",
-      execute: startThreadTurn,
+      execute: (input: StartThreadTurnInput, registry) =>
+        startThreadTurn(input).pipe(withRpcPermissionGuard(runtime, registry)),
       scheduler,
       concurrency,
     }),
     interruptTurn: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:interrupt-turn",
       execute: interruptTurn,
+      scheduler,
+      concurrency,
+    }),
+    stopUserShellCommand: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:stop-user-shell-command",
+      execute: stopUserShellCommand,
       scheduler,
       concurrency,
     }),
@@ -527,7 +538,8 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     editQueuedRun: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:edit-queued-run",
-      execute: editQueuedRun,
+      execute: (input: EditQueuedRunInput, registry) =>
+        editQueuedRun(input).pipe(withRpcPermissionGuard(runtime, registry)),
       scheduler,
       concurrency,
     }),
