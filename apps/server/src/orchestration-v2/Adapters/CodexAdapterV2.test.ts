@@ -45,6 +45,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
 import { toolOutputImages } from "@t3tools/shared/toolOutput";
 import { resolveAttachmentPathById } from "../../attachmentStore.ts";
@@ -278,7 +279,7 @@ describe("CodexAdapterV2 runtime policy", () => {
     }),
   );
 
-  it.effect("grants a multi-folder thread's other folders only to a writable sandbox", () =>
+  it.effect("grants a thread's other folders and Git directories only to a writable sandbox", () =>
     Effect.gen(function* () {
       const workspace = {
         folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
@@ -291,12 +292,13 @@ describe("CodexAdapterV2 runtime policy", () => {
           runtimePolicy: { runtimeMode, interactionMode: "default", cwd: "/work/app", workspace },
           modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
           hasT3Mcp: false,
+          gitDirectories: ["/repos/app/.git"],
         });
 
       const autoAcceptEdits = yield* build("auto-accept-edits");
       assert.deepEqual(autoAcceptEdits.sandboxPolicy, {
         type: "workspaceWrite",
-        writableRoots: ["/work/api"],
+        writableRoots: ["/work/api", "/repos/app/.git"],
       });
       assert.deepEqual((yield* build("approval-required")).sandboxPolicy, { type: "readOnly" });
       assert.deepEqual((yield* build("full-access")).sandboxPolicy, { type: "dangerFullAccess" });
@@ -307,6 +309,35 @@ describe("CodexAdapterV2 runtime policy", () => {
         "- api (Git repository): /work/api",
       );
     }),
+  );
+
+  it.effect("finds the Git directories a linked worktree writes outside its checkout", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.realPath(yield* fileSystem.makeTempDirectoryScoped());
+      const commonDir = path.join(root, "repo", ".git");
+      const gitDir = path.join(commonDir, "worktrees", "feature");
+      const worktree = path.join(root, "feature");
+      const submodule = path.join(root, "submodule");
+      yield* fileSystem.makeDirectory(gitDir, { recursive: true });
+      yield* fileSystem.makeDirectory(worktree);
+      yield* fileSystem.makeDirectory(submodule);
+      yield* fileSystem.writeFileString(path.join(gitDir, "commondir"), "../..\n");
+      yield* fileSystem.writeFileString(path.join(worktree, ".git"), `gitdir: ${gitDir}\n`);
+      yield* fileSystem.writeFileString(
+        path.join(submodule, ".git"),
+        "gitdir: ../repo/.git/modules/submodule\n",
+      );
+      const find = (folder: string) =>
+        CodexAdapterV2.linkedWorktreeGitDirectories(fileSystem, path, folder);
+
+      assert.deepEqual(yield* find(worktree), [gitDir, commonDir]);
+      // A submodule's Git dir has no shared one.
+      assert.deepEqual(yield* find(submodule), [path.join(commonDir, "modules", "submodule")]);
+      assert.deepEqual(yield* find(path.join(root, "repo")), []);
+      assert.deepEqual(yield* find(path.join(root, "missing")), []);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect("sends the chosen cyber access program, else the model's default", () =>
