@@ -110,6 +110,7 @@ const baseProps = {
   threadId: "thread:test" as never,
   editingRunId: null,
   editBlockedReason: null,
+  canEditShellCommands: true,
   onEditQueuedRun: () => undefined,
   onCancelEdit: () => undefined,
   timestampFormat: "locale",
@@ -545,4 +546,57 @@ it("shares the hover tooltip between Remove and Edit and keeps it when Edit is d
   await act(() => vi.advanceTimersByTime(1));
   expect(page.getByText("Edit in the composer").element()).toBeVisible();
   expect(page.getByText("Remove from queue").query()).toBeNull();
+});
+
+it("shows a queued command as `! cmd` and edits it as a command", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    canReorder: true,
+    queuedRuns: [
+      {
+        run: { id: "run:command", userMessageId: "message:command" },
+        text: "! npm test",
+        attachments: [],
+        shellCommand: true,
+      },
+    ],
+  };
+  const onEditQueuedRun = vi.fn();
+  await using _screen = await renderQueue({ onEditQueuedRun });
+
+  await expect.element(page.getByText("! npm test", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Edit queued message", exact: true }).click();
+  expect(onEditQueuedRun).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "! npm test", shellCommand: true }),
+  );
+});
+
+it("still shows a queued command but offers no edit once shell commands are unavailable", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    canReorder: true,
+    queuedRuns: [
+      {
+        run: { id: "run:command", userMessageId: "message:command" },
+        text: "npm test",
+        attachments: [],
+        shellCommand: true,
+      },
+      {
+        run: { id: "run:message", userMessageId: "message:message" },
+        text: "Then explain the failures",
+        attachments: [],
+      },
+    ],
+  };
+  await using _screen = await renderQueue({ canEditShellCommands: false });
+
+  await expect.element(page.getByText("! npm test", { exact: true }).first()).toBeVisible();
+  const editButtons = page.getByRole("button", { name: "Edit queued message", exact: true });
+  await expect.element(editButtons.nth(0)).toBeDisabled();
+  await expect.element(editButtons.nth(1)).toBeEnabled();
 });
