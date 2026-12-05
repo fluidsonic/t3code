@@ -147,6 +147,7 @@ it.each(["available", "full", "duplicate"] as const)(
             pendingUserInputs: [],
             supportsQuestionAttachments: true,
             isLiteralPendingAnswer: true,
+            isShellMode: false,
             projectSelectionRequired: false,
             questionAttachmentTarget: question,
             attachmentTargetKey: question,
@@ -232,6 +233,7 @@ it("gives the last attachment slot to a readable image after an empty one", asyn
         pendingUserInputs: [],
         supportsQuestionAttachments: false,
         isLiteralPendingAnswer: false,
+        isShellMode: false,
         projectSelectionRequired: false,
         questionAttachmentTarget: null,
         attachmentTargetKey: target,
@@ -340,6 +342,7 @@ it("prepares a repeated paste without a tile, and still keeps a different image"
     addComposerFilesToDraft: () => ({ addedIds: [], committedIds: [] }),
     removeComposerImageFromDraft: () => {},
     insertAttachmentReferences: () => false,
+    isShellMode: false,
   } satisfies IntakeInput;
   let intake!: Intake;
   await using _screen = await render(
@@ -405,6 +408,7 @@ it.each(["thread", "session"] as const)(
       activeThreadId: threadId,
       activePendingProgress: null,
       activePendingIsResponding: false,
+      isShellMode: false,
       pendingUserInputs: [],
       supportsQuestionAttachments: false,
       isLiteralPendingAnswer: false,
@@ -487,6 +491,7 @@ it("returns focus to the composer editor after confirming removal of a reference
       pendingUserInputs: [],
       supportsQuestionAttachments: false,
       isLiteralPendingAnswer: false,
+      isShellMode: false,
       projectSelectionRequired: false,
       questionAttachmentTarget: null,
       attachmentTargetKey: target,
