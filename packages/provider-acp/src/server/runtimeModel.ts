@@ -1484,6 +1484,7 @@ export function parsePermissionRequest(
   // a trailing carriage return is part of what would run.
   const sentTitle = params.toolCall.title ?? undefined;
   const detail =
+    fileChangePermissionDetail(kind, toolCall) ??
     (toolCall?.command === undefined
       ? undefined
       : (extractToolCallCommand(params.toolCall.rawInput, sentTitle, toolCall.kind, true) ??
@@ -1514,6 +1515,19 @@ export function parsePermissionRequest(
     ...(explanation ? { title: explanation } : {}),
     ...(toolCall ? { toolCall } : {}),
   };
+}
+
+/** A file change's title is the generic "Changed files", so the card names each file instead. */
+function fileChangePermissionDetail(
+  kind: string,
+  toolCall: AcpToolCallState | undefined,
+): string | undefined {
+  const paths = toolCall?.changedPaths;
+  // A partial list would read as complete, so a change with unknown paths keeps the title.
+  if (canonicalItemTypeFromAcpToolKind(kind) !== "file_change" || paths === "unknown") {
+    return undefined;
+  }
+  return paths?.map((path) => `${kind} ${path}`).join("\n") || undefined;
 }
 
 export function sessionUpdateIsReplay(params: EffectAcpSchema.SessionNotification): boolean {
