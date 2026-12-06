@@ -352,6 +352,21 @@ describe("AcpRuntimeModel", () => {
     expect(parsePermissionRequest(request)).toMatchObject({ kind: "read", detail: "git status" });
   });
 
+  it("names every file a file change permission request touches", () => {
+    const request = (locations: ReadonlyArray<{ readonly path: string }>) =>
+      parsePermissionRequest({
+        sessionId: "session-1",
+        options: [{ optionId: "allow-once", name: "Allow once", kind: "allow_once" }],
+        toolCall: { toolCallId: "edit-1", title: "Run edit_file?", kind: "edit", locations },
+      }).detail;
+
+    expect(request([{ path: "/tmp/b.mjs" }, { path: "/tmp/a.mjs" }])).toBe(
+      "edit /tmp/b.mjs\nedit /tmp/a.mjs",
+    );
+    // A path policy cannot read leaves the list incomplete, so the card keeps the summary.
+    expect(request([{ path: "/tmp/a.mjs" }, { path: "" }])).toBe("Changed files");
+  });
+
   const trackedToolCall = (
     ...updates: ReadonlyArray<Record<string, unknown>>
   ): AcpToolCallState | undefined => {
