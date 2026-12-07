@@ -451,6 +451,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("latex tex katex equations formulas markdown")],
   },
   {
+    id: "timeline-minimap",
+    title: msg("Timeline minimap"),
+    to: "/settings/appearance",
+    searchTerms: [msg("quick scroll rail jump navigate turns messages overview scrollbar hide")],
+  },
+  {
     id: "panel-animations",
     title: msg("Panel animations"),
     to: "/settings/appearance",
