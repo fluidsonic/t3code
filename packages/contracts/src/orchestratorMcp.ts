@@ -596,6 +596,16 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   taskId: Schema.optional(NodeId),
   status: OrchestrationV2RunStatus,
   delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
+  // Queued sends only. Optional: linked environments on older versions omit them.
+  queuePosition: Schema.optional(PositiveInt).annotate({
+    description: "1 runs next among the thread's queued messages.",
+  }),
+  activeRunStartedAt: Schema.optional(IsoDateTime).annotate({
+    description: "When the running turn this message waits behind started.",
+  }),
+  queueHeld: Schema.optional(Schema.Literal(true)).annotate({
+    description: "On hold after a failure or Stop. Your next send to this thread releases it.",
+  }),
 });
 export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendResult.Type;
 
