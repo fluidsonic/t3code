@@ -100,6 +100,11 @@ export const antigravitySteersWithPrompt = (
   return parsed !== undefined && compareAntigravityVersions(parsed, PROMPT_STEERING_RELEASE) >= 0;
 };
 
+/** `agy acp` 1.5.25 answers a prompt -32603 while its running prompt waits on an answer. */
+export const antigravityPromptAwaitsAnswers = (error: EffectAcpErrors.AcpError) =>
+  error._tag === "AcpRequestError" &&
+  error.errorMessage.includes("the running prompt is waiting for a permission or question answer");
+
 export const antigravityAppendsSystemPrompt = (
   initializeResult: EffectAcpSchema.InitializeResponse,
 ) => {
