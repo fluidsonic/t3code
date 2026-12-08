@@ -120,6 +120,7 @@ import {
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import { queuedRunsInDeliveryOrder } from "../orchestration-v2/QueuedRunOrder.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -1781,6 +1782,34 @@ const make = Effect.gen(function* () {
     const target = { ...records, providerTurns, contextTransfers: [] };
     return { parent, target, shell, runCount } as const;
   });
+
+  const queuedSendInfo = Effect.fn("OrchestratorMcpService.queuedSendInfo")(function* (
+    input: { readonly projectId: ProjectId; readonly threadId: ThreadId },
+    run: OrchestrationV2Run,
+  ) {
+    const { thread, runs } = yield* threadManagement.getProjectThreadRecords(input, ["runs"], {
+      runStatuses: ["queued", ...ThreadManagementService.ACTIVE_RUN_STATUSES],
+    });
+    const queued = runs.filter((candidate) => candidate.status === "queued");
+    const { messages } = yield* threadManagement.getProjectThreadRecords(input, ["messages"], {
+      messageIds: queued.map((candidate) => candidate.userMessageId),
+    });
+    // The whole projection slice, since delivery order may also read the thread.
+    const projection = { thread, runs: queued, messages };
+    const position = queuedRunsInDeliveryOrder(projection).findIndex(
+      (candidate) => candidate.id === run.id,
+    );
+    const activeStartedAt = runs
+      .filter(ThreadManagementService.isActiveRun)
+      .toSorted((left, right) => right.ordinal - left.ordinal)[0]?.startedAt;
+    return {
+      ...(position === -1 ? {} : { queuePosition: position + 1 }),
+      ...(activeStartedAt == null
+        ? {}
+        : { activeRunStartedAt: DateTime.formatIso(activeStartedAt) }),
+      ...(run.queueHeld === true ? { queueHeld: true as const } : {}),
+    };
+  }, Effect.mapError(threadManagementFailure));
 
   const loadProviders = providerRegistry.getProviders;
 
@@ -4096,6 +4125,12 @@ const make = Effect.gen(function* () {
         status: result.run.status,
         delivery: result.delivery,
         ...(result.read === undefined ? {} : { read: result.read }),
+        ...(result.delivery === "queued"
+          ? yield* queuedSendInfo(
+              { projectId: target.thread.projectId, threadId: input.threadId },
+              result.run,
+            )
+          : {}),
       } satisfies OrchestratorMcpThreadSendResult;
     }),
     waitForThread: Effect.fn("OrchestratorMcpService.waitForThread")(function* (scope, input) {
