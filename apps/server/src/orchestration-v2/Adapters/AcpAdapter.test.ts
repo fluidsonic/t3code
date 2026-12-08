@@ -3701,6 +3701,38 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  // agy refuses every prompt while its running prompt waits on a permission or question answer,
+  // even one sent right behind the answer.
+  it.effect("resends a prompt the agent refused while it waited on an answer", () =>
+    Effect.gen(function* () {
+      let promptCalls = 0;
+      const refused = yield* Deferred.make<void>();
+      const acp = yield* openAcpHarness({
+        flavor: {
+          promptAwaitsAnswers: (error) => error.message === "Waiting for an answer",
+        },
+        runtime: {
+          onPrompt: () =>
+            ++promptCalls === 2
+              ? Deferred.succeed(refused, undefined).pipe(
+                  Effect.andThen(
+                    Effect.fail(
+                      EffectAcpErrors.AcpRequestError.internalError("Waiting for an answer"),
+                    ),
+                  ),
+                )
+              : Effect.succeed(END_TURN),
+        },
+      });
+      assert.equal((yield* acp.thread.turn("turn 1")).terminal.status, "completed");
+      const t2 = yield* acp.thread.startTurn("turn 2");
+      yield* Deferred.await(refused);
+      yield* TestClock.adjust("1 minute");
+      assert.equal((yield* t2.awaitTerminal()).status, "completed");
+      assert.equal(promptCalls, 3);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("holds the inactivity timeout while the agent waits on an approval", () =>
     Effect.gen(function* () {
       const acp = yield* openInactivityHarness({
