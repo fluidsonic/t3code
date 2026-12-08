@@ -33,6 +33,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import { emptyTokenUsageTotals } from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -437,8 +438,13 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
             ...[3, 4, 5, 6, 7, 8].map((number) => pullRequestLink(number, "open", false)),
           ],
         });
+        const startedAt = DateTime.subtract(yield* DateTime.now, { seconds: 5 });
         let currentRuns: ReadonlyArray<OrchestrationV2Run> = [
-          makeRun({ id: activeRunId, ordinal: 1, status: "running" }),
+          {
+            ...makeRun({ id: activeRunId, ordinal: 1, status: "running" }),
+            requestedAt: startedAt,
+            startedAt,
+          },
           makeRun({ id: cancelledRunId, ordinal: 2, status: "cancelled" }),
         ];
         const currentProjection = () => makeProjection(baseParentShell, { runs: currentRuns });
@@ -476,11 +482,53 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
               ? Effect.sync(currentProjection)
               : Effect.die(`unexpected thread ${input.threadId}`),
           getRunCount: () => Effect.sync(() => currentRuns.length),
+          getThreadUsage: () =>
+            Effect.succeed({
+              total: {
+                ...emptyTokenUsageTotals,
+                turnCount: 2,
+                completeTurnCount: 2,
+                measuredTurnCount: 2,
+                inputTokens: 300,
+                outputTokens: 40,
+                activeMs: 5_000,
+              },
+              runs: [
+                {
+                  ...emptyTokenUsageTotals,
+                  runId: activeRunId,
+                  turnCount: 2,
+                  completeTurnCount: 1,
+                  measuredTurnCount: 1,
+                  inputTokens: 100,
+                  promptCacheTtlMs: 300_000,
+                },
+              ],
+            }),
         });
 
         yield* Effect.gen(function* () {
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
           const result = yield* service.readThread(makeScope(), { threadId: parentThreadId });
+          expect(result.thread.usage).toEqual({
+            inputTokens: 300,
+            outputTokens: 40,
+            activeMs: 5_000,
+          });
+          const [cancelledRun, activeRun] = (yield* service.readThread(makeScope(), {
+            threadId: parentThreadId,
+            runLimit: 2,
+          })).recentRuns;
+          // A run without provider turns has no usage, and one never started has no times.
+          expect(cancelledRun).not.toHaveProperty("usage");
+          expect(cancelledRun).not.toHaveProperty("activeMs");
+          expect(activeRun?.usage).toEqual({
+            inputTokens: 100,
+            status: "partial",
+            promptCacheTtlMs: 300_000,
+          });
+          expect(activeRun?.queueWaitMs).toBe(0);
+          expect(activeRun?.activeMs).toBe(5_000);
           expect(result.thread.status).toBe("running");
           expect(result.thread.latestRunId).toBe(activeRunId);
           expect(result.thread.activeRunId).toBe(activeRunId);
