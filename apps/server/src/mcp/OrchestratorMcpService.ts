@@ -49,6 +49,8 @@ import {
   type OrchestratorMcpThreadReadInput,
   type OrchestratorMcpThreadReadResult,
   type OrchestratorMcpThreadRun,
+  type OrchestratorMcpRunUsage,
+  type OrchestratorMcpThreadUsage,
   type OrchestratorMcpThreadSendInput,
   type OrchestratorMcpThreadSendResult,
   type OrchestratorMcpThreadTimelineItem,
@@ -111,6 +113,9 @@ import {
 import type {
   ProjectionRecordField,
   ProjectionRecordFilter,
+  ProjectionRunTokenUsage,
+  ProjectionThreadUsage,
+  ProjectionTokenUsageTotals,
 } from "../orchestration-v2/ProjectionStore.ts";
 import {
   delegatedTaskAwaitsWork,
@@ -1122,9 +1127,21 @@ function listItemFromShell(
     ...orchestratorMcpThreadReadOnly(shell),
     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
     itemCount: shell.visibleItemCount,
+    lastActivityAt: lastRunActivityAt(shell),
     createdAt: DateTime.formatIso(shell.createdAt),
     updatedAt: DateTime.formatIso(shell.updatedAt),
   };
+}
+
+// The shell's run fields already cover the newest run and the open one, so the list needs no run query.
+function lastRunActivityAt(shell: OrchestrationV2ThreadShell): string | null {
+  const times = [
+    shell.latestRunRequestedAt,
+    shell.latestRunStartedAt,
+    shell.latestRunCompletedAt,
+    shell.activityRunStartedAt,
+  ].filter((time) => time != null);
+  return times.length === 0 ? null : DateTime.formatIso(times.reduce(DateTime.max));
 }
 
 function detailActiveRunId(
@@ -1152,6 +1169,7 @@ function threadDetail(
   shell: OrchestrationV2ThreadShell,
   nowMs: number,
   firstPage: boolean,
+  usage: OrchestratorMcpThreadUsage,
 ): OrchestratorMcpThreadDetail {
   const pendingQuestionRequestIds = liveQuestionRequestIds(projection);
   return {
@@ -1205,6 +1223,7 @@ function threadDetail(
     pinned: shell.pinnedAt != null,
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
     ...threadBackgroundWork(shell),
+    usage,
     createdAt: DateTime.formatIso(projection.thread.createdAt),
     updatedAt: DateTime.formatIso(projection.thread.updatedAt),
   };
@@ -1219,10 +1238,51 @@ function runExecutedModel(
     : (latestProviderTurnForAttempt(projection.providerTurns, run.activeAttemptId)?.model ?? null);
 }
 
+function tokenUsage(
+  usage: ProjectionTokenUsageTotals,
+): Omit<OrchestratorMcpRunUsage, "promptCacheTtlMs"> {
+  const status: OrchestratorMcpRunUsage["status"] =
+    usage.turnCount > 0 && usage.completeTurnCount === usage.turnCount
+      ? undefined
+      : usage.measuredTurnCount > 0
+        ? "partial"
+        : "unavailable";
+  return {
+    ...(usage.inputTokens === null ? {} : { inputTokens: usage.inputTokens }),
+    ...(usage.cachedInputTokens === null ? {} : { cachedInputTokens: usage.cachedInputTokens }),
+    ...(usage.cacheCreationTokens === null
+      ? {}
+      : { cacheCreationTokens: usage.cacheCreationTokens }),
+    ...(usage.outputTokens === null ? {} : { outputTokens: usage.outputTokens }),
+    ...(usage.reasoningTokens === null ? {} : { reasoningTokens: usage.reasoningTokens }),
+    ...(status === undefined ? {} : { status }),
+  };
+}
+
+function threadUsage(usage: ProjectionThreadUsage["total"]): OrchestratorMcpThreadUsage {
+  return { ...tokenUsage(usage), activeMs: usage.activeMs };
+}
+
+function runUsage(usage: ProjectionRunTokenUsage | undefined): OrchestratorMcpRunUsage | undefined {
+  if (usage === undefined || usage.turnCount === 0) return undefined;
+  return {
+    ...tokenUsage(usage),
+    ...(usage.promptCacheTtlMs === null ? {} : { promptCacheTtlMs: usage.promptCacheTtlMs }),
+  };
+}
+
+function elapsedMs(from: DateTime.Utc, to: DateTime.Utc | number): number {
+  const toMs = typeof to === "number" ? to : DateTime.toEpochMillis(to);
+  return Math.max(0, toMs - DateTime.toEpochMillis(from));
+}
+
 function threadRun(
   projection: Pick<OrchestrationV2ThreadProjection, "providerTurns">,
   run: OrchestrationV2Run,
+  usage: ProjectionRunTokenUsage | undefined,
+  nowMs: number,
 ): OrchestratorMcpThreadRun {
+  const usageSummary = runUsage(usage);
   return {
     runId: run.id,
     ordinal: run.ordinal,
@@ -1233,6 +1293,13 @@ function threadRun(
     requestedAt: DateTime.formatIso(run.requestedAt),
     startedAt: run.startedAt === null ? null : DateTime.formatIso(run.startedAt),
     completedAt: run.completedAt === null ? null : DateTime.formatIso(run.completedAt),
+    ...(run.startedAt === null
+      ? {}
+      : {
+          activeMs: elapsedMs(run.startedAt, run.completedAt ?? nowMs),
+          queueWaitMs: elapsedMs(run.requestedAt, run.startedAt),
+        }),
+    ...(usageSummary === undefined ? {} : { usage: usageSummary }),
   };
 }
 
@@ -3922,21 +3989,33 @@ const make = Effect.gen(function* () {
         { concurrency: 1 },
       );
       const messagesByThreadId = new Map(sourceMessages);
+      const nowMs = yield* Clock.currentTimeMillis;
+      const shownRuns = target.runs
+        .toSorted((left, right) => right.ordinal - left.ordinal)
+        .slice(0, runLimit);
+      const usage = yield* threadManagement
+        .getThreadUsage(
+          shell.id,
+          shownRuns.map((run) => run.id),
+          DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+        )
+        .pipe(Effect.mapError(threadManagementFailure));
+      const usageByRunId = new Map(usage.runs.map((run) => [run.runId, run]));
       const thread = threadDetail(
         scope,
         target,
         runCount,
         timeline.totalItems,
         shell,
-        yield* Clock.currentTimeMillis,
+        nowMs,
         input.afterPosition === undefined &&
           input.itemId === undefined &&
           (input.beforePosition === undefined || input.beforePosition >= timeline.totalItems),
+        threadUsage(usage.total),
       );
-      const recentRuns = target.runs
-        .toSorted((left, right) => right.ordinal - left.ordinal)
-        .slice(0, runLimit)
-        .map((run) => threadRun(target, run));
+      const recentRuns = shownRuns.map((run) =>
+        threadRun(target, run, usageByRunId.get(run.id), nowMs),
+      );
       const { items, start } = timelineItemsWithinBudget(
         {
           thread,
