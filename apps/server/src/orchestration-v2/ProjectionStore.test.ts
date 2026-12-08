@@ -575,6 +575,157 @@ it.effect("record reads restrict provider histories to delivery identities", () 
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("thread usage sums root provider turns per run and over the whole thread", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const threadId = yield* addRolledBackRecoveryCandidate("usage");
+    const start = yield* DateTime.now;
+    const at = (seconds: number) => DateTime.add(start, { seconds });
+    const runIds = { done: RunId.make("run:usage:done"), open: RunId.make("run:usage:open") };
+    for (const [key, ordinal, startedAt, completedAt] of [
+      ["done", 2, at(0), at(90)],
+      ["open", 3, at(100), null],
+    ] as const) {
+      const runId = runIds[key];
+      const nodeId = NodeId.make(`node:usage:${key}`);
+      const attemptId = RunAttemptId.make(`attempt:usage:${key}`);
+      yield* store.apply({
+        id: EventId.make(`event:usage:run-${key}`),
+        type: "run.created",
+        threadId,
+        runId,
+        nodeId,
+        driver,
+        providerInstanceId,
+        occurredAt: startedAt,
+        payload: {
+          id: runId,
+          threadId,
+          ordinal,
+          providerInstanceId,
+          modelSelection,
+          providerThreadId: null,
+          userMessageId: MessageId.make(`message:usage:${key}`),
+          rootNodeId: nodeId,
+          activeAttemptId: attemptId,
+          status: completedAt === null ? "running" : "completed",
+          requestedAt: startedAt,
+          startedAt,
+          completedAt,
+          checkpointId: null,
+          contextHandoffId: null,
+        },
+      });
+      yield* store.apply({
+        id: EventId.make(`event:usage:attempt-${key}`),
+        type: "run-attempt.created",
+        threadId,
+        runId,
+        nodeId,
+        driver,
+        occurredAt: startedAt,
+        payload: {
+          id: attemptId,
+          runId,
+          attemptOrdinal: 1,
+          rootNodeId: nodeId,
+          providerInstanceId,
+          providerThreadId: ProviderThreadId.make(`provider-thread:usage:${key}`),
+          providerTurnId: null,
+          reason: "initial",
+          status: completedAt === null ? "running" : "completed",
+          startedAt,
+          completedAt,
+        },
+      });
+    }
+    const usage = (inputTokens: number, outputTokens: number, extra = {}) => ({
+      usageScope: "main_agent" as const,
+      usageStatus: "complete" as const,
+      hasSubagents: false,
+      inputTokens,
+      outputTokens,
+      ...extra,
+    });
+    for (const [id, providerThread, attempt, ordinal, fields] of [
+      [
+        "done-1",
+        "done",
+        "done",
+        1,
+        {
+          turnTokenUsage: usage(100, 20, {
+            cachedInputTokens: 40,
+            cacheCreationTokens: 10,
+            reasoningTokens: 5,
+          }),
+          tokenUsage: { usedTokens: 120, promptCacheTtlMs: 300_000, updatedAt: "now" },
+        },
+      ],
+      ["done-2", "done", "done", 2, { turnTokenUsage: usage(50, 10) }],
+      // A native subagent's turn runs on its own provider thread.
+      ["done-child", "child", "done", 1, { turnTokenUsage: usage(1_000, 1_000) }],
+      ["open-1", "open", "open", 1, {}],
+    ] as const) {
+      yield* store.apply({
+        id: EventId.make(`event:usage:turn-${id}`),
+        type: "provider-turn.updated",
+        threadId,
+        occurredAt: start,
+        payload: {
+          id: ProviderTurnId.make(`turn:usage:${id}`),
+          providerThreadId: ProviderThreadId.make(`provider-thread:usage:${providerThread}`),
+          nodeId: NodeId.make(`node:usage:${attempt}`),
+          runAttemptId: RunAttemptId.make(`attempt:usage:${attempt}`),
+          nativeTurnRef: null,
+          ordinal,
+          status: "completed",
+          startedAt: at(ordinal),
+          completedAt: at(ordinal),
+          ...fields,
+        },
+      });
+    }
+    const now = DateTime.formatIso(at(160));
+    const done = {
+      turnCount: 2,
+      completeTurnCount: 2,
+      measuredTurnCount: 2,
+      inputTokens: 150,
+      cachedInputTokens: 40,
+      cacheCreationTokens: 10,
+      outputTokens: 30,
+      reasoningTokens: 5,
+    };
+    const total = {
+      ...done,
+      turnCount: 3,
+      // 90s done, 60s open up to now, 0s for the rolled-back run.
+      activeMs: 150_000,
+    };
+    const both = yield* store.getThreadUsage(threadId, [runIds.done, runIds.open], now);
+    assert.deepEqual(both.total, total);
+    assert.deepEqual(
+      both.runs.toSorted((left, right) => left.runId.localeCompare(right.runId)),
+      [
+        { ...done, runId: runIds.done, promptCacheTtlMs: 300_000 },
+        {
+          ...ProjectionStore.emptyTokenUsageTotals,
+          turnCount: 1,
+          runId: runIds.open,
+          promptCacheTtlMs: null,
+        },
+      ],
+    );
+    const openOnly = yield* store.getThreadUsage(threadId, [runIds.open], now);
+    assert.deepEqual(openOnly.total, total);
+    assert.deepEqual(
+      openOnly.runs.map((run) => run.runId),
+      [runIds.open],
+    );
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("idle compaction filters keep the latest run, live work and the newest usage", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
