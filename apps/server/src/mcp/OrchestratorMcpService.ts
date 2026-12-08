@@ -7,6 +7,7 @@ import {
   MessageId,
   type ModelSelection,
   NodeId,
+  ORCHESTRATOR_MCP_HELD_QUEUE_NEXT,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   TurnItemId,
   type OrchestrationV2ForceStopThreadResult,
@@ -677,6 +678,10 @@ function hasPendingChildRuns(
       !(run.status === "queued" && run.queueHeld === true) &&
       (delegatedRun === undefined || run.ordinal > delegatedRun.ordinal),
   );
+}
+
+function heldQueuedRunCount(runs: ReadonlyArray<OrchestrationV2Run>): number {
+  return runs.filter((run) => run.status === "queued" && run.queueHeld === true).length;
 }
 
 function isTerminalTaskStatus(
@@ -2201,6 +2206,7 @@ const make = Effect.gen(function* () {
         instanceId: task.providerInstanceId,
         model: task.model,
       };
+    const heldRuns = heldQueuedRunCount(childControls.runs);
     const result = {
       taskId: task.id,
       childThreadId: task.childThreadId,
@@ -2213,6 +2219,7 @@ const make = Effect.gen(function* () {
       status,
       workState,
       hasPendingChildRuns: hasPendingChildRuns(childControls, childRun),
+      ...(heldRuns > 0 ? { heldQueuedRunCount: heldRuns } : {}),
       providerInstanceId: modelSelection.instanceId,
       model: modelSelection.model,
       executedModel: runExecutedModel(childControls, executionRun),
@@ -2241,10 +2248,16 @@ const make = Effect.gen(function* () {
           : pendingTaskApproval(childControls, task.id, childRun),
       waitTimedOut,
     } satisfies OrchestratorMcpDelegateTaskResult;
-    const response: OrchestratorMcpDelegateTaskResult =
+    const runningNext =
       endsTaskWait(result) || task.completionDelivery?.state === "disposed"
-        ? result
-        : { ...result, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT };
+        ? undefined
+        : ORCHESTRATOR_MCP_RUNNING_TASK_NEXT;
+    const next =
+      heldRuns === 0
+        ? runningNext
+        : [runningNext, ORCHESTRATOR_MCP_HELD_QUEUE_NEXT].filter(Boolean).join(" ");
+    const response: OrchestratorMcpDelegateTaskResult =
+      next === undefined ? result : { ...result, next };
     if (
       acknowledgeTerminal &&
       isTerminalTaskStatus(status) &&
@@ -3922,17 +3935,27 @@ const make = Effect.gen(function* () {
         { concurrency: 1 },
       );
       const messagesByThreadId = new Map(sourceMessages);
-      const thread = threadDetail(
-        scope,
-        target,
-        runCount,
-        timeline.totalItems,
-        shell,
-        yield* Clock.currentTimeMillis,
-        input.afterPosition === undefined &&
-          input.itemId === undefined &&
-          (input.beforePosition === undefined || input.beforePosition >= timeline.totalItems),
-      );
+      // A long thread's read loads only recent and active runs; held ones can be older.
+      const queued = yield* threadManagement
+        .getProjectThreadRecords({ projectId: shell.projectId, threadId: shell.id }, ["runs"], {
+          runStatuses: ["queued"],
+        })
+        .pipe(Effect.mapError(threadManagementFailure));
+      const heldRuns = heldQueuedRunCount(queued.runs);
+      const thread = {
+        ...threadDetail(
+          scope,
+          target,
+          runCount,
+          timeline.totalItems,
+          shell,
+          yield* Clock.currentTimeMillis,
+          input.afterPosition === undefined &&
+            input.itemId === undefined &&
+            (input.beforePosition === undefined || input.beforePosition >= timeline.totalItems),
+        ),
+        ...(heldRuns > 0 ? { heldQueuedRunCount: heldRuns } : {}),
+      };
       const recentRuns = target.runs
         .toSorted((left, right) => right.ordinal - left.ordinal)
         .slice(0, runLimit)
