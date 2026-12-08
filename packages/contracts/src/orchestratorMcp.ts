@@ -485,6 +485,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   itemCount: NonNegativeInt,
+  /** When its latest run was requested, started or completed; null without runs. Absent from linked environments that predate it. */
+  lastActivityAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -515,6 +517,31 @@ export const OrchestratorMcpThreadReadInput = Schema.Struct({
   }),
 });
 export type OrchestratorMcpThreadReadInput = typeof OrchestratorMcpThreadReadInput.Type;
+
+const OrchestratorMcpTokenUsageFields = {
+  /** Includes cached input. */
+  inputTokens: Schema.optional(NonNegativeInt),
+  cachedInputTokens: Schema.optional(NonNegativeInt),
+  cacheCreationTokens: Schema.optional(NonNegativeInt),
+  /** Includes reasoning. */
+  outputTokens: Schema.optional(NonNegativeInt),
+  reasoningTokens: Schema.optional(NonNegativeInt),
+  /** Absent when every turn reported complete counts. */
+  status: Schema.optional(Schema.Literals(["partial", "unavailable"])),
+};
+
+/** Main-agent token totals. Absent from linked environments that predate it. */
+export const OrchestratorMcpThreadUsage = Schema.Struct({
+  ...OrchestratorMcpTokenUsageFields,
+  activeMs: NonNegativeInt,
+});
+export type OrchestratorMcpThreadUsage = typeof OrchestratorMcpThreadUsage.Type;
+
+export const OrchestratorMcpRunUsage = Schema.Struct({
+  ...OrchestratorMcpTokenUsageFields,
+  promptCacheTtlMs: Schema.optional(PositiveInt),
+});
+export type OrchestratorMcpRunUsage = typeof OrchestratorMcpRunUsage.Type;
 
 export const OrchestratorMcpThreadDetail = Schema.Struct({
   threadId: ThreadId,
@@ -561,6 +588,7 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
   /** Absent from linked environments that predate it. */
   pendingBackgroundTasks: Schema.optional(Schema.Array(OrchestratorMcpThreadBackgroundTask)),
+  usage: Schema.optional(OrchestratorMcpThreadUsage),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -576,6 +604,11 @@ export const OrchestratorMcpThreadRun = Schema.Struct({
   requestedAt: IsoDateTime,
   startedAt: Schema.NullOr(IsoDateTime),
   completedAt: Schema.NullOr(IsoDateTime),
+  /** Start to completion, or to now while open. */
+  activeMs: Schema.optional(NonNegativeInt),
+  queueWaitMs: Schema.optional(NonNegativeInt),
+  /** Absent before the run's first provider turn. */
+  usage: Schema.optional(OrchestratorMcpRunUsage),
 });
 export type OrchestratorMcpThreadRun = typeof OrchestratorMcpThreadRun.Type;
 
