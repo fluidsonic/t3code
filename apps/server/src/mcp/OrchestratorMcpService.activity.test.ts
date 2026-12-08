@@ -35,6 +35,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
+import { emptyTokenUsageTotals } from "../orchestration-v2/ProjectionStore.ts";
 import { liveThreadShell } from "./McpToolAccess.testkit.ts";
 
 const layerOrchestratorService = OrchestratorMcpService.layer.pipe(
@@ -229,6 +230,29 @@ it("readThread preserves caller access errors and matches shell status and lates
               ? Effect.succeed(projection)
               : Effect.die(`unexpected thread ${input.threadId}`),
           getRunCount: () => Effect.succeed(projection.runs.length),
+          getThreadUsage: () =>
+            Effect.succeed({
+              total: {
+                ...emptyTokenUsageTotals,
+                turnCount: 2,
+                completeTurnCount: 2,
+                measuredTurnCount: 2,
+                inputTokens: 300,
+                outputTokens: 40,
+                activeMs: 5_000,
+              },
+              runs: [
+                {
+                  ...emptyTokenUsageTotals,
+                  runId: activeRunId,
+                  turnCount: 2,
+                  completeTurnCount: 1,
+                  measuredTurnCount: 1,
+                  inputTokens: 100,
+                  promptCacheTtlMs: 300_000,
+                },
+              ],
+            }),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
         ServerSettings.layerTest(),
         Layer.mock(ProviderRegistry.ProviderRegistry)({
@@ -251,6 +275,19 @@ it("readThread preserves caller access errors and matches shell status and lates
   await Effect.gen(function* () {
     const service = yield* OrchestratorMcpService.OrchestratorMcpService;
     const result = yield* service.readThread(makeScope(), { threadId: parentThreadId });
+    expect(result.thread.usage).toEqual({ inputTokens: 300, outputTokens: 40, activeMs: 5_000 });
+    const [cancelledRun, activeRun] = result.recentRuns;
+    // A run without provider turns has no usage, and one never started has no times.
+    expect(cancelledRun).not.toHaveProperty("usage");
+    expect(cancelledRun).not.toHaveProperty("activeMs");
+    expect(activeRun?.usage).toEqual({
+      inputTokens: 100,
+      status: "partial",
+      promptCacheTtlMs: 300_000,
+    });
+    expect(activeRun?.queueWaitMs).toBe(0);
+    // An open run counts up to now.
+    expect(activeRun?.activeMs).toBeGreaterThan(0);
     expect(result.thread.status).toBe("running");
     expect(result.thread.latestRunId).toBe(activeRunId);
     expect(result.thread.activeRunId).toBe(activeRunId);
@@ -446,6 +483,8 @@ it("readThread pages cut-off text without splitting an emoji across pages", asyn
           getThreadRecords: () => Effect.succeed(projection),
           getProjectThreadRecords: () => Effect.succeed(projection),
           getRunCount: () => Effect.succeed(projection.runs.length),
+          getThreadUsage: () =>
+            Effect.succeed({ total: { ...emptyTokenUsageTotals, activeMs: 0 }, runs: [] }),
           getThreadShell: () =>
             Effect.succeed(projection.thread as unknown as OrchestrationV2ThreadShell),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
@@ -583,6 +622,8 @@ it("readThread returns the newest items that fit the response budget", async () 
           getThreadRecords: () => Effect.succeed(projection),
           getProjectThreadRecords: () => Effect.succeed(projection),
           getRunCount: () => Effect.succeed(projection.runs.length),
+          getThreadUsage: () =>
+            Effect.succeed({ total: { ...emptyTokenUsageTotals, activeMs: 0 }, runs: [] }),
           getThreadShell: () =>
             Effect.succeed(projection.thread as unknown as OrchestrationV2ThreadShell),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
@@ -717,6 +758,8 @@ it("readThread keeps an activity page within an MCP client's output limit and pa
           getThreadRecords: () => Effect.succeed(projection),
           getProjectThreadRecords: () => Effect.succeed(projection),
           getRunCount: () => Effect.succeed(projection.runs.length),
+          getThreadUsage: () =>
+            Effect.succeed({ total: { ...emptyTokenUsageTotals, activeMs: 0 }, runs: [] }),
           getThreadShell: () =>
             Effect.succeed(projection.thread as unknown as OrchestrationV2ThreadShell),
         } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
@@ -878,6 +921,8 @@ it("readThread and sendToThread reach threads in other projects", async () => {
               hasEarlier: false,
             }),
           getRunCount: (threadId) => Effect.succeed(foreignProjection(threadId).runs.length),
+          getThreadUsage: () =>
+            Effect.succeed({ total: { ...emptyTokenUsageTotals, activeMs: 0 }, runs: [] }),
           getProjectThreadRecords: (input) =>
             input.threadId === foreignThreadId && input.projectId === foreignProjectId
               ? Effect.succeed(foreignProjection(input.threadId))
