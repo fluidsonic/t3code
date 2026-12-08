@@ -1,3 +1,8 @@
+// @effect-diagnostics nodeBuiltinImport:off -- the temp folder is the operating system's.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import { ANTIGRAVITY_DEFAULT_MODEL, type ChatAttachment } from "@t3tools/contracts";
@@ -130,6 +135,45 @@ describe("Antigravity Auto", () => {
       ).toBe("deny");
     },
   );
+
+  it("runs changes inside the temp folder unasked in Auto", () => {
+    const edit = (...paths: ReadonlyArray<string>) =>
+      ({
+        sessionId: "session-1",
+        toolCall: {
+          toolCallId: "call-1",
+          title: "Edit",
+          kind: "edit",
+          locations: paths.map((path) => ({ path })),
+        },
+        options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+      }) satisfies EffectAcpSchema.RequestPermissionRequest;
+    const policy = { runtimeMode: "auto", cwd: "/workspace" } as const;
+    // On macOS agy names the temp folder through /var or its target /private/var.
+    const scratch = NodePath.join(NodeOS.tmpdir(), "t3-scratch", "diag.mjs");
+    const resolvedScratch = NodePath.join(
+      NodeFS.realpathSync(NodeOS.tmpdir()),
+      "t3-scratch",
+      "diag.mjs",
+    );
+    expect(antigravityPermissionDisposition(policy, edit(scratch))).toBe("allow");
+    expect(antigravityPermissionDisposition(policy, edit(resolvedScratch))).toBe("allow");
+    expect(antigravityPermissionDisposition(policy, edit(`${NodeOS.tmpdir()}/../escape.txt`))).toBe(
+      "ask",
+    );
+    expect(
+      antigravityPermissionDisposition(policy, edit(scratch, "/outside-workspace/file.txt")),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition({ ...policy, approvalPolicy: "on-request" }, edit(scratch)),
+    ).toBe("ask");
+    expect(
+      antigravityPermissionDisposition(
+        { ...policy, runtimeMode: "approval-required" },
+        edit(scratch),
+      ),
+    ).toBe("ask");
+  });
 
   it.each(["auto", "auto-accept-edits"] as const)(
     "runs only server-qualified T3 MCP calls unasked in %s",

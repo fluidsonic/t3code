@@ -27,6 +27,7 @@ import {
 } from "../antigravityAuthSupport.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
+  acpChangeStaysInTempFolder,
   acpPermissionDisposition,
   unknownRecord,
   type AcpRuntimePolicy,
@@ -231,12 +232,18 @@ export function antigravityPermissionDisposition(
 ) {
   const disposition = acpPermissionDisposition(policy, request);
   if (disposition === "deny") return "deny";
+  const unprompted = policy.approvalPolicy === undefined || policy.approvalPolicy === "never";
   // T3 authorizes its own MCP server, so Auto and Auto-accept edits run it unasked, as Claude does.
   if (
     (policy.runtimeMode === "auto" || policy.runtimeMode === "auto-accept-edits") &&
-    (policy.approvalPolicy === undefined || policy.approvalPolicy === "never") &&
+    unprompted &&
     isAntigravityT3McpRequest(request)
   ) {
+    return "allow";
+  }
+  // agy's Auto asks before replacing lines in a file outside a repository, so every scratch
+  // edit in the temp folder would ask; Codex's Auto sandbox writes there freely.
+  if (policy.runtimeMode === "auto" && unprompted && acpChangeStaysInTempFolder(policy, request)) {
     return "allow";
   }
   // agy's Auto has already reviewed what it sends; the user decides unless the sandbox forbids it.
