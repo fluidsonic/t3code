@@ -59,6 +59,7 @@ import * as AttachmentHandlers from "./attachment/handlers.ts";
 import * as PeerForwarding from "../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
+import { emptyTokenUsageTotals } from "../../orchestration-v2/ProjectionStore.ts";
 
 const layerOrchestratorToolkit = McpHttpServer.layerOrchestratorToolkit.pipe(
   Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
@@ -1024,6 +1025,8 @@ it.effect("discovers workflow stop targets and requires orchestration capability
             getProjectThreadRecords: () =>
               Effect.succeed(McpToolAccessTestkit.idleThreadProjection(shell)),
             getRunCount: () => Effect.succeed(1),
+            getThreadUsage: () =>
+              Effect.succeed({ total: { ...emptyTokenUsageTotals, activeMs: 0 }, runs: [] }),
             getTimelinePage: () =>
               Effect.succeed({ items: [row], totalItems: 1, hasMore: false, hasEarlier: false }),
             stopWorkflow: (input) =>

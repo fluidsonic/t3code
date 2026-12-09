@@ -569,6 +569,39 @@ const inheritsForkConversation = ({
   );
 };
 
+/** Sums over a run's root provider turns; a sum is null when no turn reported that count. */
+export interface ProjectionTokenUsageTotals {
+  readonly turnCount: number;
+  readonly completeTurnCount: number;
+  readonly measuredTurnCount: number;
+  readonly inputTokens: number | null;
+  readonly cachedInputTokens: number | null;
+  readonly cacheCreationTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly reasoningTokens: number | null;
+}
+
+export const emptyTokenUsageTotals: ProjectionTokenUsageTotals = {
+  turnCount: 0,
+  completeTurnCount: 0,
+  measuredTurnCount: 0,
+  inputTokens: null,
+  cachedInputTokens: null,
+  cacheCreationTokens: null,
+  outputTokens: null,
+  reasoningTokens: null,
+};
+
+export interface ProjectionRunTokenUsage extends ProjectionTokenUsageTotals {
+  readonly runId: RunId;
+  readonly promptCacheTtlMs: number | null;
+}
+
+export interface ProjectionThreadUsage {
+  readonly total: ProjectionTokenUsageTotals & { readonly activeMs: number };
+  readonly runs: ReadonlyArray<ProjectionRunTokenUsage>;
+}
+
 export type ProjectionRecordField = Exclude<
   keyof OrchestrationV2ThreadProjection,
   "thread" | "updatedAt" | "visibleTurnItems"
@@ -688,6 +721,12 @@ export interface ProjectionStoreV2Shape {
   ) => Effect.Effect<number, ProjectionStoreV2Error>;
   readonly getSubagentCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
   readonly getRunCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
+  /** Token totals for the whole thread and for `runIds`, plus run time with open runs counted to `now`. */
+  readonly getThreadUsage: (
+    threadId: ThreadId,
+    runIds: ReadonlyArray<RunId>,
+    now: string,
+  ) => Effect.Effect<ProjectionThreadUsage, ProjectionStoreV2Error>;
   /** Child threads of the thread's app-owned tasks, in task order, without decoding the tasks. */
   readonly listAppOwnedChildThreadIds: (
     threadId: ThreadId,
@@ -8190,6 +8229,109 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         Effect.map((rows) => rows[0]?.count ?? 0),
         Effect.mapError(controlReadError(threadId)),
       );
+    const getThreadUsage: ProjectionStoreV2Shape["getThreadUsage"] = (threadId, runIds, now) =>
+      Effect.all([
+        // Root turns only: a native subagent's turns run on their own provider thread, and the
+        // root turn's provider ledger already reports them. Runs outside `runIds` share the
+        // NULL group, so the result stays small on threads with thousands of runs.
+        sql<{
+          readonly run_id: string | null;
+          readonly turn_count: number;
+          readonly complete_turn_count: number;
+          readonly measured_turn_count: number;
+          readonly input_tokens: number | null;
+          readonly cached_input_tokens: number | null;
+          readonly cache_creation_tokens: number | null;
+          readonly output_tokens: number | null;
+          readonly reasoning_tokens: number | null;
+          readonly prompt_cache_ttl_ms: number | null;
+        }>`
+          WITH turn AS (
+            SELECT
+              CASE WHEN attempt.run_id IN (SELECT value FROM json_each(${encodeIdList(runIds)}))
+                THEN attempt.run_id END AS run_id,
+              json_extract(turn.payload_json, '$.turnTokenUsage') AS usage,
+              FIRST_VALUE(json_extract(turn.payload_json, '$.tokenUsage.promptCacheTtlMs')) OVER (
+                PARTITION BY attempt.run_id
+                ORDER BY json_extract(turn.payload_json, '$.tokenUsage.promptCacheTtlMs') IS NULL,
+                  turn.started_at DESC, turn.ordinal DESC
+              ) AS prompt_cache_ttl_ms
+            FROM orchestration_v2_projection_provider_turns turn
+            JOIN orchestration_v2_projection_run_attempts attempt
+              ON attempt.attempt_id = turn.run_attempt_id
+              AND attempt.provider_thread_id = turn.provider_thread_id
+            WHERE turn.thread_id = ${threadId}
+              AND json_extract(turn.payload_json, '$.promptDropped') IS NOT 1
+          )
+          SELECT
+            run_id,
+            COUNT(*) AS turn_count,
+            COALESCE(SUM(json_extract(usage, '$.usageStatus') = 'complete'), 0) AS complete_turn_count,
+            COALESCE(SUM(
+              json_extract(usage, '$.inputTokens') IS NOT NULL
+              OR json_extract(usage, '$.outputTokens') IS NOT NULL
+            ), 0) AS measured_turn_count,
+            SUM(json_extract(usage, '$.inputTokens')) AS input_tokens,
+            SUM(json_extract(usage, '$.cachedInputTokens')) AS cached_input_tokens,
+            SUM(json_extract(usage, '$.cacheCreationTokens')) AS cache_creation_tokens,
+            SUM(json_extract(usage, '$.outputTokens')) AS output_tokens,
+            SUM(json_extract(usage, '$.reasoningTokens')) AS reasoning_tokens,
+            MAX(prompt_cache_ttl_ms) AS prompt_cache_ttl_ms
+          FROM turn
+          GROUP BY run_id
+        `,
+        sql<{ readonly active_days: number | null }>`
+          SELECT SUM(MAX(0,
+            julianday(COALESCE(completed_at, ${now}))
+              - julianday(json_extract(payload_json, '$.startedAt'))
+          )) AS active_days
+          FROM orchestration_v2_projection_runs
+          WHERE thread_id = ${threadId} AND json_extract(payload_json, '$.startedAt') IS NOT NULL
+        `,
+      ]).pipe(
+        Effect.map(([rows, [active]]) => {
+          const totals = (row: (typeof rows)[number]): ProjectionTokenUsageTotals => ({
+            turnCount: row.turn_count,
+            completeTurnCount: row.complete_turn_count,
+            measuredTurnCount: row.measured_turn_count,
+            inputTokens: row.input_tokens,
+            cachedInputTokens: row.cached_input_tokens,
+            cacheCreationTokens: row.cache_creation_tokens,
+            outputTokens: row.output_tokens,
+            reasoningTokens: row.reasoning_tokens,
+          });
+          const add = (left: number | null, right: number | null) =>
+            left === null ? right : right === null ? left : left + right;
+          const total = rows.map(totals).reduce<ProjectionTokenUsageTotals>(
+            (sum, row) => ({
+              turnCount: sum.turnCount + row.turnCount,
+              completeTurnCount: sum.completeTurnCount + row.completeTurnCount,
+              measuredTurnCount: sum.measuredTurnCount + row.measuredTurnCount,
+              inputTokens: add(sum.inputTokens, row.inputTokens),
+              cachedInputTokens: add(sum.cachedInputTokens, row.cachedInputTokens),
+              cacheCreationTokens: add(sum.cacheCreationTokens, row.cacheCreationTokens),
+              outputTokens: add(sum.outputTokens, row.outputTokens),
+              reasoningTokens: add(sum.reasoningTokens, row.reasoningTokens),
+            }),
+            emptyTokenUsageTotals,
+          );
+          return {
+            total: { ...total, activeMs: Math.round((active?.active_days ?? 0) * 86_400_000) },
+            runs: rows.flatMap((row) =>
+              row.run_id === null
+                ? []
+                : [
+                    {
+                      ...totals(row),
+                      runId: RunId.make(row.run_id),
+                      promptCacheTtlMs: row.prompt_cache_ttl_ms,
+                    },
+                  ],
+            ),
+          };
+        }),
+        Effect.mapError(controlReadError(threadId)),
+      );
     const getSubagentCount: ProjectionStoreV2Shape["getSubagentCount"] = (threadId) =>
       sql<{
         count: number;
@@ -12386,6 +12528,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getTranscriptByteFloor: readOnReader(getTranscriptByteFloor),
       getSubagentCount: readOnReader(getSubagentCount),
       getRunCount: readOnReader(getRunCount),
+      getThreadUsage: readOnReader(getThreadUsage),
       listAppOwnedChildThreadIds: readOnReader(listAppOwnedChildThreadIds),
       findAppOwnedTaskThreadId: readOnReader(findAppOwnedTaskThreadId),
       listLiveNestedThreads: readOnReader(listLiveNestedThreads),
