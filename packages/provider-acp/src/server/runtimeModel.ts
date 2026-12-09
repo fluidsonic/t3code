@@ -243,6 +243,7 @@ export type AcpPlanUpdate =
 export interface AcpPermissionRequest {
   readonly kind: string | "unknown";
   readonly detail?: string;
+  readonly title?: string;
   readonly toolCall?: AcpToolCallState;
 }
 
@@ -1483,6 +1484,7 @@ export function parsePermissionRequest(
   // a trailing carriage return is part of what would run.
   const sentTitle = params.toolCall.title ?? undefined;
   const detail =
+    fileChangePermissionDetail(kind, toolCall) ??
     (toolCall?.command === undefined
       ? undefined
       : (extractToolCallCommand(params.toolCall.rawInput, sentTitle, toolCall.kind, true) ??
@@ -1492,11 +1494,40 @@ export function parsePermissionRequest(
       : toolCall?.title) ??
     toolCall?.detail ??
     (typeof params.sessionId === "string" ? `Session ${params.sessionId}` : undefined);
+  // Agents usually title a command call with the command itself; Grok also sends a description.
+  const rawDescription = isRecord(params.toolCall.rawInput)
+    ? params.toolCall.rawInput.description
+    : undefined;
+  const title = params.toolCall.title?.trim();
+  const explanation = !toolCall?.command
+    ? undefined
+    : typeof rawDescription === "string" && rawDescription.trim()
+      ? rawDescription.trim()
+      : title &&
+          !title.replaceAll("`", "").includes(toolCall.command) &&
+          !toolCall.command.includes(title.replaceAll("`", "")) &&
+          !["terminal", "tool call"].includes(title.toLowerCase())
+        ? title
+        : undefined;
   return {
     kind,
     ...(detail ? { detail } : {}),
+    ...(explanation ? { title: explanation } : {}),
     ...(toolCall ? { toolCall } : {}),
   };
+}
+
+/** A file change's title is the generic "Changed files", so the card names each file instead. */
+function fileChangePermissionDetail(
+  kind: string,
+  toolCall: AcpToolCallState | undefined,
+): string | undefined {
+  const paths = toolCall?.changedPaths;
+  // A partial list would read as complete, so a change with unknown paths keeps the title.
+  if (canonicalItemTypeFromAcpToolKind(kind) !== "file_change" || paths === "unknown") {
+    return undefined;
+  }
+  return paths?.map((path) => `${kind} ${path}`).join("\n") || undefined;
 }
 
 export function sessionUpdateIsReplay(params: EffectAcpSchema.SessionNotification): boolean {
