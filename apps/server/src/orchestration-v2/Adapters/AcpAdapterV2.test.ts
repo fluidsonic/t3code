@@ -489,6 +489,7 @@ const makePromptInactivityHarness = Effect.fnUntraced(function* (input: {
   readonly cancelled?: Deferred.Deferred<void>;
   readonly followAgentWorkState?: boolean;
   readonly sessionScope?: Scope.Scope;
+  readonly flavor?: Pick<AcpAdapterV2Flavor, "steersWithPrompt" | "promptAwaitsAnswers">;
 }) {
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const natives: Array<AcpSessionRuntime.AcpSessionRuntime["Service"]> = [];
@@ -496,6 +497,7 @@ const makePromptInactivityHarness = Effect.fnUntraced(function* (input: {
   const adapter = yield* makeAcpAdapterV2({
     instanceId,
     flavor: {
+      ...input.flavor,
       driver: ACP_TEST_DRIVER,
       capabilities: AcpProviderCapabilitiesV2,
       promptInactivityTimeout: "15 minutes",
@@ -553,6 +555,7 @@ const makePromptInactivityHarness = Effect.fnUntraced(function* (input: {
   return {
     runtime,
     natives,
+    threadId,
     providerThread,
     startTurn,
     /** A turn still running makes the next start fail, without waiting on time. */
@@ -5424,6 +5427,74 @@ describe("AcpAdapterV2", () => {
       const [approved] = yield* harness.terminals(1);
       assert.equal(approved?.status, "completed");
       assert.lengthOf(harness.natives, 1);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  // agy refuses every prompt while its running prompt waits on a permission or question answer.
+  it.effect("sends a steer the agent refuses during an approval once it is answered", () =>
+    Effect.gen(function* () {
+      let promptCalls = 0;
+      let answered = false;
+      const refused = yield* Deferred.make<void>();
+      const harness = yield* makePromptInactivityHarness({
+        environment: () => ({ T3_ACP_EMIT_TOOL_CALLS: "1" }),
+        runtimeMode: "approval-required",
+        flavor: {
+          steersWithPrompt: () => true,
+          promptAwaitsAnswers: (error) => error.message === "Waiting for an answer",
+        },
+        wrapPrompt: (prompt) => (payload, options) => {
+          promptCalls += 1;
+          if (promptCalls === 1) return prompt(payload, options);
+          return Effect.gen(function* () {
+            if (options?.dispatched !== undefined) {
+              yield* Deferred.succeed(options.dispatched, undefined);
+            }
+            if (answered) return { stopReason: "end_turn" as const };
+            yield* Deferred.succeed(refused, undefined);
+            return yield* EffectAcpErrors.AcpRequestError.internalError("Waiting for an answer");
+          });
+        },
+      });
+      yield* harness.startTurn(1);
+      const pending = Option.getOrThrow(
+        yield* harness.runtime.events.pipe(
+          Stream.filter(
+            (event) =>
+              event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending",
+          ),
+          Stream.runHead,
+        ),
+      );
+      if (pending.type !== "runtime_request.updated" || !pending.runtimeRequest.providerTurnId) {
+        return yield* Effect.die("Expected a pending approval");
+      }
+      yield* harness.runtime.steerTurn({
+        threadId: harness.threadId,
+        runId: RunId.make(`run:${harness.threadId}:1`),
+        providerThread: harness.providerThread,
+        providerTurnId: pending.runtimeRequest.providerTurnId,
+        message: {
+          createdBy: "user",
+          creationSource: "web",
+          messageId: MessageId.make("steer-during-approval"),
+          text: "stop asking",
+          attachments: [],
+        },
+      });
+      yield* Deferred.await(refused);
+      yield* TestClock.adjust("1 minute");
+      assert.equal(promptCalls, 2, "the steer waits for the answer instead of resending");
+
+      answered = true;
+      yield* harness.runtime.respondToRuntimeRequest({
+        requestId: pending.runtimeRequest.id,
+        decision: "accept",
+      });
+      yield* TestClock.adjust("1 second");
+      const [steered] = yield* harness.terminals(1);
+      assert.equal(steered?.status, "completed");
+      assert.equal(promptCalls, 3);
     }).pipe(Effect.provide(layerTest)),
   );
 
