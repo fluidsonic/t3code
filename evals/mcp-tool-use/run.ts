@@ -713,6 +713,40 @@ const NATIVE_SCHEMAS: Readonly<Record<string, Omit<ApiTool, "name">>> = {
       required: ["query"],
     },
   },
+  // Condensed from Claude Code 2.1's Monitor; its schema is unchanged.
+  Monitor: {
+    description: [
+      "Start a background monitor that streams events from a long-running script. Each stdout line is an event — you keep working and notifications arrive in the chat.",
+      "",
+      "Pick by how many notifications you need:",
+      '- **One** ("tell me when the server is ready / the build finishes") → use **Bash with `run_in_background`** and a command that exits when the condition is true. You get a single completion notification when it exits.',
+      '- **One per occurrence, until the monitor expires** ("tell me every time an ERROR line appears") → Monitor with an unbounded command (`tail -f`, `while true`).',
+      '- **One per occurrence, until a known end** ("emit each CI step result, stop when the run completes") → Monitor with a command that emits lines and then exits.',
+      "",
+      "**Output volume**: Every stdout line is a conversation message, so the filter should be selective — the lines you'd act on, success and failure. Never pipe raw logs. `grep` needs `--line-buffered`. Monitors that produce too many events are automatically stopped.",
+      "",
+      "Every monitor expires after `timeout_ms` (default 5 minutes, at most 30 minutes). Use TaskStop to cancel early.",
+    ].join("\n"),
+    input_schema: {
+      type: "object",
+      properties: {
+        command: stringProperty(
+          "Shell command or script. Each stdout line is an event; exit ends the watch.",
+        ),
+        description: stringProperty(
+          "Short human-readable description of what you are monitoring (shown in notifications).",
+        ),
+        timeout_ms: {
+          type: "number",
+          default: 300000,
+          minimum: 1000,
+          maximum: 3600000,
+          description: "Kill the monitor after this deadline. Default 300000ms.",
+        },
+      },
+      required: ["description", "timeout_ms"],
+    },
+  },
 };
 
 /** Rebuilds the parts of a captured request that every case shares. */
@@ -1947,6 +1981,7 @@ const nativeResult = (name: string, input: Readonly<Record<string, unknown>>) =>
     Agent: "The agent finished. Summary: the task is done and nothing else needs attention.",
     Skill: `Launching skill: ${skill}\n\nBase directory for this skill: ~/.claude/skills/${skill}\n\nThis skill adds no steps for this task. Do it with your usual tools.`,
     WebSearch: "No results found.",
+    Monitor: "Monitor started (task bm4t7r2w). You will be notified on each event.",
   };
   return results[name] ?? "OK";
 };
