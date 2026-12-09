@@ -239,7 +239,11 @@ const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
 );
 
 const launchesThread = McpToolAccess.startsThreads(
-  (input: Tool.Parameters<typeof ProjectToolkit.tools.t3_thread_launch>) => input,
+  // Agent-launched threads never start in plan mode; a plan-mode caller cannot launch them.
+  (input: Tool.Parameters<typeof ProjectToolkit.tools.t3_thread_launch>) => ({
+    runtimeMode: input.runtimeMode,
+    interactionMode: "default" as const,
+  }),
   (input, { runtimeMode, interactionMode, linkOrigin }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
