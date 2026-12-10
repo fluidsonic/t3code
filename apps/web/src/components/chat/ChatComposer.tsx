@@ -17,6 +17,7 @@ import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useRightPanelStore } from "~/rightPanelStore";
 import {
+  markComposerPasteAsPlainText,
   importPastedComposerText,
   type PastedComposerClipboard,
   readPastedComposerClipboard,
@@ -3650,6 +3651,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       );
       return;
     }
+    if (bypassAutoAttachment) markComposerPasteAsPlainText(event.nativeEvent);
     const paste = readClipboard(bypassAutoAttachment);
     const pastedContext = Boolean(paste.context?.records.length);
     // A copied draft brings its pictures and files as records; the clipboard's copies would repeat them.
@@ -3992,10 +3994,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         const shortcutArmed = consumePasteAsTextShortcut(pasteAsTextShortcutUntilRef);
         const bypassAutoAttachment = options.bypassAutoAttachment || shortcutArmed;
         if (composerEditorRef.current?.pasteAtCodeBlockEnd(clipboardData)) return true;
-        const paste = readPastedComposerClipboard(
-          clipboardData,
-          bypassAutoAttachment || isLiteralPendingAnswer,
-        );
+        if (bypassAutoAttachment) {
+          const { text } = readPastedComposerClipboard(clipboardData, true);
+          return composerEditorRef.current?.pastePlainTextAtEnd(text) ?? false;
+        }
+        const paste = readPastedComposerClipboard(clipboardData, isLiteralPendingAnswer);
         if (paste.context?.records.length) {
           return insertComposerTextAtEndStable(paste.text, { clipboardPaste: paste });
         }
