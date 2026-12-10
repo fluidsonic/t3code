@@ -696,6 +696,21 @@ describe("AcpRuntimeModel", () => {
     }
   });
 
+  it("keeps a file change's title when one of its paths cannot be read", () => {
+    const request = (locations: ReadonlyArray<{ readonly path: string }>) =>
+      parsePermissionRequest({
+        sessionId: "session-1",
+        options: [{ optionId: "allow-once", name: "Allow once", kind: "allow_once" }],
+        toolCall: { toolCallId: "edit-1", title: "Run edit_file?", kind: "edit", locations },
+      }).detail;
+
+    expect(request([{ path: "/tmp/b.mjs" }, { path: "/tmp/a.mjs" }])).toBe(
+      "/tmp/b.mjs\n/tmp/a.mjs",
+    );
+    // A partial list would read as complete.
+    expect(request([{ path: "/tmp/a.mjs" }, { path: "" }])).toBe("Run edit_file?");
+  });
+
   const trackedToolCall = (
     ...updates: ReadonlyArray<Record<string, unknown>>
   ): AcpToolCallState | undefined => {
