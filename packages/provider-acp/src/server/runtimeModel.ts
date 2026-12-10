@@ -1658,8 +1658,12 @@ export function parsePermissionRequest(
   const rawTitle = params.toolCall.title ?? params.title ?? undefined;
   const sentTitle =
     typeof rawTitle === "string" && rawTitle.trim().length > 0 ? rawTitle : undefined;
+  // A partial list would read as complete, so a change naming an unreadable location keeps its title.
   const fileChangePaths =
-    kind === "edit" || kind === "delete" || kind === "move"
+    (kind === "edit" || kind === "delete" || kind === "move") &&
+    !params.toolCall.locations?.some(
+      (location) => filePathFromToolValue(location.path) === undefined,
+    )
       ? extractPermissionFilePaths(params.toolCall)
       : [];
   const readPaths = kind === "read" ? extractPermissionFilePaths(params.toolCall) : [];
