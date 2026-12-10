@@ -245,6 +245,7 @@ export type AcpPlanUpdate =
 export interface AcpPermissionRequest {
   readonly kind: string | "unknown";
   readonly detail?: string;
+  readonly title?: string;
   readonly toolCall?: AcpToolCallState;
 }
 
@@ -1657,8 +1658,12 @@ export function parsePermissionRequest(
   const rawTitle = params.toolCall.title ?? params.title ?? undefined;
   const sentTitle =
     typeof rawTitle === "string" && rawTitle.trim().length > 0 ? rawTitle : undefined;
+  // A partial list would read as complete, so a change naming an unreadable location keeps its title.
   const fileChangePaths =
-    kind === "edit" || kind === "delete" || kind === "move"
+    (kind === "edit" || kind === "delete" || kind === "move") &&
+    !params.toolCall.locations?.some(
+      (location) => filePathFromToolValue(location.path) === undefined,
+    )
       ? extractPermissionFilePaths(params.toolCall)
       : [];
   const readPaths = kind === "read" ? extractPermissionFilePaths(params.toolCall) : [];
@@ -1689,9 +1694,25 @@ export function parsePermissionRequest(
     toolCall?.detail ??
     toolCall?.title ??
     (typeof params.sessionId === "string" ? `Session ${params.sessionId}` : undefined);
+  // Agents usually title a command call with the command itself; Grok also sends a description.
+  const rawDescription = isRecord(params.toolCall.rawInput)
+    ? params.toolCall.rawInput.description
+    : undefined;
+  const title = params.toolCall.title?.trim();
+  const explanation = !toolCall?.command
+    ? undefined
+    : typeof rawDescription === "string" && rawDescription.trim()
+      ? rawDescription.trim()
+      : title &&
+          !title.replaceAll("`", "").includes(toolCall.command) &&
+          !toolCall.command.includes(title.replaceAll("`", "")) &&
+          !["terminal", "tool call"].includes(title.toLowerCase())
+        ? title
+        : undefined;
   return {
     kind,
     ...(detail ? { detail } : {}),
+    ...(explanation ? { title: explanation } : {}),
     ...(toolCall ? { toolCall } : {}),
   };
 }
