@@ -1,15 +1,19 @@
 #!/usr/bin/env node
 // Rebuilds `fluidsonic/main` from upstream main plus every `fork/<order>-<name>` branch on origin,
 // then builds "T3 Code (Marc).app" and releases it on the fork as a zip, a dmg and latest-mac.yml,
-// plus an Android APK, with upstream and fork changes as notes. Installed apps on any Mac update from
-// the latest release; the Android app offers it in Settings > About.
+// plus an Android APK, with the notes it's given. Installed apps on any Mac update from the latest
+// release; the Android app offers it in Settings > About.
 //
-//   node fork-sync.ts              sync, check, push, build, release
+//   node fork-sync.ts --notes <file>
+//                                  sync, check, push, build, release with these notes: a short
+//                                  bullet list of what's noteworthy since the last release
 //   node fork-sync.ts --dry-run    sync and check only; push and build nothing
 //   node fork-sync.ts review [<upstream commit>]
 //                                  pin upstream main (or that commit) and tracked PR heads, and print
-//                                  what they add since the last release, to scan before anything runs it
-//   node fork-sync.ts --reviewed   sync onto exactly what `review` pinned, not the latest upstream
+//                                  what they add since the last release, to scan before anything runs it,
+//                                  then the fork changes since then, for the notes
+//   node fork-sync.ts --reviewed --notes <file>
+//                                  sync onto exactly what `review` pinned, not the latest upstream
 //   node fork-sync.ts install      install the newest local build now, quitting and reopening the app
 //   node fork-sync.ts apk          build the APK from the checkout and attach it to the latest release
 //   node fork-sync.ts serve        serve feed/ on 127.0.0.1 for builds from before the GitHub feed
@@ -156,6 +160,8 @@ function finishInProgress(kind: "rebase" | "merge", label: string) {
 }
 
 function sync() {
+  // First, so a missing file fails before anything changes.
+  const notes = dryRun ? "" : releaseNotes();
   if (git("status", "--porcelain", "--untracked-files=no")) fail(`${REPO} has uncommitted changes`);
   const repoSync = exec("gh", ["repo", "sync", FORK_REPO, "-b", "main"]);
   if (!repoSync.ok) report.push(`couldn't sync ${FORK_REPO} main: ${repoSync.err}`);
@@ -217,11 +223,7 @@ function sync() {
     else if (entry.newTip !== entry.oldTip) report.push(`update ${entry.branch}`);
   }
   report.push(`${INTEGRATION} = upstream ${upstreamMain.slice(0, 10)} + ${entries.filter((e) => !e.dropped).length} branches`);
-  const notes = releaseNotes(entries);
-  if (dryRun) {
-    console.log(`\nrelease notes:\n${notes}`);
-    return;
-  }
+  if (dryRun) return;
 
   pushed = true;
   for (const entry of entries) {
@@ -273,18 +275,36 @@ function review(upstreamCommit = "upstream/main") {
   const short = (sha: string) => sha.slice(0, 12);
   console.log(`New code since ${last}, pinned for --reviewed:`);
   console.log(`- upstream main, ${git("rev-list", "--count", `${base}..${upstream}`)} commits: git log -p ${short(base)}..${short(upstream)}`);
-  for (const entry of listEntries()) {
-    if (entry.pr === undefined) continue;
+  const entries = listEntries();
+  const fork: string[] = [];
+  for (const entry of entries) {
+    const released = merges.get(entry.branch);
+    if (entry.pr === undefined) {
+      // Marc's own commits need no scan, but the notes cover them. By patch-id, so rebases don't count.
+      const parent = parentOf(entry, entries);
+      const limit = git("merge-base", entry.oldTip, parent?.oldTip ?? "upstream/main");
+      const subjects = released
+        ? lines(git("cherry", "-v", `${released}^2`, entry.oldTip, limit)).filter((line) => line.startsWith("+")).map((line) => line.slice(43))
+        : lines(git("log", "--reverse", "--no-merges", "--format=%s", `${limit}..${entry.oldTip}`));
+      for (const subject of subjects) fork.push(`- ${entry.branch}${released ? "" : " (new)"}: ${subject}`);
+      continue;
+    }
+    const state = exec("gh", ["pr", "view", String(entry.pr), "-R", UPSTREAM_REPO, "--json", "state", "-q", ".state"]);
+    if (state.ok && state.out !== "OPEN") {
+      fork.push(`- ${entry.branch}: PR #${entry.pr} is ${state.out.toLowerCase()}, so the sync drops it`);
+      continue;
+    }
     git("fetch", "--quiet", "upstream", `pull/${entry.pr}/head`);
     const head = git("rev-parse", "FETCH_HEAD");
     git("update-ref", `${REVIEW_REFS}/pr-${entry.pr}`, head);
-    const released = merges.get(entry.branch);
     console.log(
       released && git("rev-parse", `${released}^2`) === head
         ? `- ${entry.branch}: PR #${entry.pr} is unchanged`
         : `- ${entry.branch}: PR #${entry.pr}: git diff ${short(upstream)}...${short(head)}`,
     );
   }
+  for (const branch of merges.keys()) if (!entries.some((entry) => entry.branch === branch)) fork.push(`- ${branch}: deleted`);
+  console.log(`\nFork changes since ${last}, for the release notes:\n${fork.length > 0 ? fork.join("\n") : "- none"}`);
 }
 
 /** The upstream commit a build starts from and the merge commit of each topic in it. */
@@ -298,35 +318,15 @@ function buildParts(build: string) {
   return { base, merges };
 }
 
-/**
- * Upstream commits since the last release, then the topic commits that are new or changed (by
- * patch-id, so rebases don't count). The updater lists the last lines first, so fork changes lead.
- */
-function releaseNotes(entries: Entry[]): string {
-  const before = buildParts(`${lastBuild()}^{commit}`);
-  const after = buildParts(INTEGRATION);
-  const upstream = lines(git("log", "--reverse", "--first-parent", "--format=- %s", `${before.base}..${after.base}`));
-  const fork: string[] = [];
-  for (const [branch, merge] of after.merges) {
-    const old = before.merges.get(branch);
-    const subjects = old
-      ? lines(git("cherry", "-v", `${old}^2`, `${merge}^2`, `${merge}^1`)).filter((line) => line.startsWith("+")).map((line) => line.slice(43))
-      : lines(git("log", "--reverse", "--no-merges", "--format=%s", `${merge}^1..${merge}^2`));
-    for (const subject of subjects) fork.push(`- ${branch}${old ? "" : " (new)"}: ${subject}`);
-  }
-  for (const branch of before.merges.keys())
-    if (!after.merges.has(branch))
-      fork.push(`- ${branch} dropped: ${entries.find((entry) => entry.branch === branch)?.dropped ?? "branch deleted"}`);
-  return [
-    ...(upstream.length === 0
-      ? ["## Upstream", "- No new commits"]
-      : [`## Upstream (${upstream.length})`, ...upstream, "", `Compare: https://github.com/${UPSTREAM_REPO}/compare/${before.base.slice(0, 12)}...${after.base.slice(0, 12)}`]),
-    "",
-    "## Fork",
-    ...(fork.length === 0 ? ["- No topic changes"] : fork),
-  ]
-    .join("\n")
-    .replace(/(^|[\s(])@([\w-]+(?:\/[\w.-]+)?)/g, "$1`@$2`"); // a bare @name in a release notifies that user
+/** The `--notes` file: a short bullet list of what's noteworthy since the last release, one line each. */
+function releaseNotes(): string {
+  const index = args.indexOf("--notes");
+  const file = index >= 0 ? args[index + 1] : undefined;
+  if (!file || !existsSync(file))
+    fail("pass --notes <file>: a short bullet list of what's noteworthy since the last release, from what `review` prints");
+  const notes = readFileSync(file!, "utf8").trim();
+  if (!notes) fail(`${file} is empty`);
+  return notes.replace(/(^|[\s(])@([\w-]+(?:\/[\w.-]+)?)/g, "$1`@$2`"); // a bare @name in a release notifies that user
 }
 
 const lines = (output: string) => output.split("\n").filter(Boolean);
@@ -540,10 +540,12 @@ function publish({ app, version }: { app: string; version: string }, notes: stri
   const size = statSync(zip).size;
   const url = `https://github.com/${FORK_REPO}/releases/download/v${version}/${name}.zip`;
   const yml = join(FEED_DIR, "latest-mac.yml");
+  // The app shows the last eight lines, last first; reversed, it shows the first eight as written.
+  const appNotes = notes.split("\n").toReversed().join("\n");
   writeFileSync(
     yml,
     // A JSON string is a valid YAML scalar.
-    `version: ${version}\nfiles:\n  - url: ${url}\n    sha512: ${sha512}\n    size: ${size}\npath: ${url}\nsha512: ${sha512}\nreleaseDate: '${new Date().toISOString()}'\nreleaseNotes: ${JSON.stringify(notes)}\n`,
+    `version: ${version}\nfiles:\n  - url: ${url}\n    sha512: ${sha512}\n    size: ${size}\npath: ${url}\nsha512: ${sha512}\nreleaseDate: '${new Date().toISOString()}'\nreleaseNotes: ${JSON.stringify(appNotes)}\n`,
   );
   for (const old of feedBuilds().slice(2)) {
     rmSync(join(FEED_DIR, `${old}.zip`), { force: true });

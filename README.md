@@ -8,12 +8,12 @@
 - Add a topic by pushing a branch with that name; remove it by deleting the branch.
 
 ```sh
-node fork-sync.ts            # sync, check, push, build, and release on fluidsonic/t3code
-node fork-sync.ts --dry-run  # sync and check only
-node fork-sync.ts install    # install the newest local build now, quitting and reopening the app
-node fork-sync.ts apk        # build the APK from the checkout and attach it to the latest release
-node fork-sync.ts review     # pin upstream main and tracked PR heads; print the new code since the last release
-node fork-sync.ts --reviewed # sync onto exactly what review pinned
+node fork-sync.ts --notes notes.md  # sync, check, push, build, and release on fluidsonic/t3code
+node fork-sync.ts --dry-run         # sync and check only
+node fork-sync.ts install           # install the newest local build now, quitting and reopening the app
+node fork-sync.ts apk               # build the APK from the checkout and attach it to the latest release
+node fork-sync.ts review            # pin upstream main and tracked PR heads; print the new code and fork changes since the last release
+node fork-sync.ts --reviewed --notes notes.md  # sync onto exactly what review pinned
 ```
 
 The daily task scans the new code `review` prints for security and privacy problems before it syncs
@@ -23,10 +23,11 @@ even when upstream moves during an hour-long sync. A severe finding stops the sy
 one sync.
 
 Each sync builds a newer `<version>-marc.<UTC minute>` and creates a `fluidsonic/t3code` GitHub release
-with its zip, a dmg, and `latest-mac.yml`, listing the upstream commits and changed fork topics since
-the previous release. The app on any Mac checks the latest release every few minutes and offers to
-restart into it, like the official app does. When the app isn't running here, the sync installs the
-build directly. `feed/` keeps the last two builds locally.
+with its zip, a dmg, and `latest-mac.yml`. Its notes are the `--notes` file: a short bullet list of
+what's noteworthy since the previous release, which the daily task writes from what it reviewed. The
+app on any Mac checks the latest release every few minutes and offers to restart into it, like the
+official app does. When the app isn't running here, the sync installs the build directly. `feed/`
+keeps the last two builds locally.
 
 To install on another Mac, open the dmg from the latest release and drag the app to Applications. The
 app isn't notarized, so the first launch needs Open Anyway in System Settings > Privacy & Security.
