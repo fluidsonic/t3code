@@ -27,10 +27,19 @@ export function isAutomaticCompletionRun(
 }
 
 export function queuedRunsInDeliveryOrder(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
+  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">,
 ): ReadonlyArray<OrchestrationV2Run> {
   const laneByMessageId = new Map(
     projection.messages.map((message) => [message.id, queueLane(message)]),
+  );
+  // A steer waiting for steered shell commands goes first: it was meant for the running turn.
+  // Only a thread that ran one can hold such a steer.
+  const steeredMessageIds = new Set(
+    projection.thread.hasShellCommands === true
+      ? projection.messages
+          .filter((message) => message.shellSteer === true)
+          .map((message) => message.id)
+      : [],
   );
   const queued = projection.runs
     .filter((run) => run.status === "queued")
@@ -39,13 +48,15 @@ export function queuedRunsInDeliveryOrder(
         (left.queuePosition ?? left.ordinal) - (right.queuePosition ?? right.ordinal) ||
         left.ordinal - right.ordinal,
     );
+  const steers = queued.filter((run) => steeredMessageIds.has(run.userMessageId));
+  const rest = queued.filter((run) => !steeredMessageIds.has(run.userMessageId));
   const lanes = LANES.map((lane) => ({
-    runs: queued.filter((run) => (laneByMessageId.get(run.userMessageId) ?? "message") === lane),
+    runs: rest.filter((run) => (laneByMessageId.get(run.userMessageId) ?? "message") === lane),
     index: 0,
   }));
   // Each lane keeps its queue order and the lanes interleave by request time, so no kind can
   // hold another back while more of it keeps arriving.
-  const ordered: Array<OrchestrationV2Run> = [];
+  const ordered: Array<OrchestrationV2Run> = [...steers];
   for (;;) {
     let next:
       | { readonly lane: (typeof lanes)[number]; readonly run: OrchestrationV2Run }
