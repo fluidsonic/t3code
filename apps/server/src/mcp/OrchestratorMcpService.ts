@@ -1,4 +1,3 @@
-
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import {
@@ -26,7 +25,50 @@ import {
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import { ORCHESTRATOR_MCP_RUNNING_TASK_NEXT, OrchestratorMcpFailure, orchestratorMcpThreadMovedTo, orchestratorMcpThreadReadOnly, type OrchestratorMcpCapabilitiesInput, type OrchestratorMcpCapabilitiesResult, type OrchestratorMcpModelOption, type OrchestratorMcpCreateThreadsInput, type OrchestratorMcpCreateThreadsResult, type OrchestratorMcpCreatedThread, type OrchestratorMcpDelegateTaskInput, type OrchestratorMcpDelegateTaskResult, type OrchestratorMcpDeleteScheduledTaskInput, type OrchestratorMcpRequestSecretInput, type OrchestratorMcpRequestSecretResult, type OrchestratorMcpDeleteScheduledTaskResult, type OrchestratorMcpListScheduledTasksResult, type OrchestratorMcpScheduledTask, type OrchestratorMcpScheduleTaskInput, type OrchestratorMcpScheduleTaskResult, type OrchestratorMcpTarget, type OrchestratorMcpTaskCancelInput, type OrchestratorMcpTaskCancelResult, type OrchestratorMcpUpdateScheduledTaskInput, type OrchestratorMcpListScheduledTasksInput, type OrchestratorMcpThreadDetail, type OrchestratorMcpThreadForceStopInput, type OrchestratorMcpThreadInterruptInput, type OrchestratorMcpThreadInterruptResult, type OrchestratorMcpThreadListInput, type OrchestratorMcpThreadListItem, type OrchestratorMcpThreadListResult, type OrchestratorMcpThreadReadInput, type OrchestratorMcpThreadReadResult, type OrchestratorMcpThreadRun, type OrchestratorMcpThreadSendInput, type OrchestratorMcpThreadSendResult, type OrchestratorMcpThreadTimelineItem, type OrchestratorMcpThreadWaitInput, type OrchestratorMcpThreadWaitResult, ORCHESTRATOR_MCP_HELD_QUEUE_NEXT } from "@t3tools/contracts/orchestratorMcp";
+import {
+  ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
+  OrchestratorMcpFailure,
+  orchestratorMcpThreadMovedTo,
+  orchestratorMcpThreadReadOnly,
+  type OrchestratorMcpCapabilitiesInput,
+  type OrchestratorMcpCapabilitiesResult,
+  type OrchestratorMcpModelOption,
+  type OrchestratorMcpCreateThreadsInput,
+  type OrchestratorMcpCreateThreadsResult,
+  type OrchestratorMcpCreatedThread,
+  type OrchestratorMcpDelegateTaskInput,
+  type OrchestratorMcpDelegateTaskResult,
+  type OrchestratorMcpDeleteScheduledTaskInput,
+  type OrchestratorMcpRequestSecretInput,
+  type OrchestratorMcpRequestSecretResult,
+  type OrchestratorMcpDeleteScheduledTaskResult,
+  type OrchestratorMcpListScheduledTasksResult,
+  type OrchestratorMcpScheduledTask,
+  type OrchestratorMcpScheduleTaskInput,
+  type OrchestratorMcpScheduleTaskResult,
+  type OrchestratorMcpTarget,
+  type OrchestratorMcpTaskCancelInput,
+  type OrchestratorMcpTaskCancelResult,
+  type OrchestratorMcpUpdateScheduledTaskInput,
+  type OrchestratorMcpListScheduledTasksInput,
+  type OrchestratorMcpThreadDetail,
+  type OrchestratorMcpThreadForceStopInput,
+  type OrchestratorMcpThreadInterruptInput,
+  type OrchestratorMcpThreadInterruptResult,
+  type OrchestratorMcpThreadListInput,
+  type OrchestratorMcpThreadListItem,
+  type OrchestratorMcpThreadListResult,
+  type OrchestratorMcpThreadReadInput,
+  type OrchestratorMcpThreadReadResult,
+  type OrchestratorMcpThreadRun,
+  type OrchestratorMcpThreadSendInput,
+  type OrchestratorMcpThreadSendResult,
+  type OrchestratorMcpThreadTimelineItem,
+  type OrchestratorMcpThreadWaitInput,
+  type OrchestratorMcpThreadWaitResult,
+  ORCHESTRATOR_MCP_HELD_QUEUE_NEXT,
+  orchestratorMcpQueuedBehindQuestion,
+} from "@t3tools/contracts/orchestratorMcp";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   type ProviderInteractionMode,
@@ -1742,6 +1784,28 @@ const make = Effect.gen(function* () {
         : yield* loadTargetThread(scope, threadId);
     return { ...caller, target } as const;
   });
+
+  /** Live questions the thread's active turn waits on, read from pending requests and active runs only. */
+  const liveQuestionsOn = Effect.fn("OrchestratorMcpService.liveQuestionsOn")(function* (input: {
+    readonly projectId: ProjectId;
+    readonly threadId: ThreadId;
+  }) {
+    const { runs, runtimeRequests } = yield* threadManagement.getProjectThreadRecords(
+      input,
+      ["runs", "runtimeRequests"],
+      {
+        runStatuses: ThreadManagementService.ACTIVE_RUN_STATUSES,
+        runtimeRequestStatuses: ["pending"],
+      },
+    );
+    if (runtimeRequests.length === 0) return [];
+    const { providerTurns } = yield* threadManagement.getProjectThreadRecords(
+      input,
+      ["providerTurns"],
+      { providerTurnAttemptIds: runs.flatMap((run) => run.activeAttemptId ?? []) },
+    );
+    return liveQuestionRequestIds({ runtimeRequests, providerTurns });
+  }, Effect.mapError(threadManagementFailure));
 
   /** Cross-thread writes require a live caller run; stale session credentials cannot authorize them. */
   const assertLiveCallerForOtherThread = (
@@ -4450,6 +4514,11 @@ const make = Effect.gen(function* () {
           `clientRequestId ${input.clientRequestId} was already used for a different message, so this message was not sent. Use a new clientRequestId.`,
         );
       }
+      // A send queued behind a live question says so, so the agent never takes it for the answer.
+      const questionIds =
+        result.delivery === "queued"
+          ? yield* liveQuestionsOn({ projectId: target.thread.projectId, threadId: input.threadId })
+          : [];
       return {
         threadId: input.threadId,
         link: threadLinkFor(scope, input.threadId, target.thread.title),
@@ -4457,6 +4526,11 @@ const make = Effect.gen(function* () {
         runId: result.run.id,
         ...(result.run.delegatedTaskId === undefined ? {} : { taskId: result.run.delegatedTaskId }),
         status: result.run.status,
+        ...(questionIds.length === 0
+          ? {}
+          : {
+              note: orchestratorMcpQueuedBehindQuestion(input.threadId, result.run.id, questionIds),
+            }),
         delivery: result.delivery,
         ...(result.read === undefined ? {} : { read: result.read }),
         ...(result.delivery === "queued"
