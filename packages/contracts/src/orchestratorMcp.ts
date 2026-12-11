@@ -223,12 +223,23 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
 });
 export type OrchestratorMcpDelegateTaskInput = typeof OrchestratorMcpDelegateTaskInput.Type;
 
-/** Why `t3_thread_send` refused a thread whose turn waits on these live questions. */
+const answerLiveQuestion = (threadId: string, requestIds: ReadonlyArray<string>): string =>
+  `read the question with t3_pending_request action read, threadId ${threadId}, and requestId ${requestIds.join(" or ")}. Answer it with action respond only when the answer follows from the user's instructions; otherwise ask the user. Never guess an answer.`;
+
+/** Why `t3_thread_send` refused to steer into a turn that waits on these live questions. */
 export const orchestratorMcpQuestionBlocksSend = (
   threadId: string,
   requestIds: ReadonlyArray<string>,
 ): string =>
-  `Nothing was sent: thread ${threadId} is waiting on a question, and a message cannot reach it. Read the question with t3_pending_request action read, threadId ${threadId}, and requestId ${requestIds.join(" or ")}. Answer it with action respond only when the answer follows from the user's instructions; otherwise ask the user. Never guess an answer.`;
+  `Nothing was sent: thread ${threadId} is waiting on a question, and a steered message cannot reach it. Send with mode "queue" to deliver it after the question. If it answers the question, ${answerLiveQuestion(threadId, requestIds)}`;
+
+/** The note on a `t3_thread_send` that queued behind these live questions. */
+export const orchestratorMcpQueuedBehindQuestion = (
+  threadId: string,
+  queuedRunId: string,
+  requestIds: ReadonlyArray<string>,
+): string =>
+  `Queued: thread ${threadId} is waiting on a question, so this message runs as its next turn, after the question is answered and the current turn ends. If your message answers the question, cancel it with t3_queue action cancel, threadId ${threadId}, queuedRunId ${queuedRunId}; then ${answerLiveQuestion(threadId, requestIds)}`;
 
 /** Why `t3_thread_send` refused a subagent its provider runs. Nothing was sent or claimed. */
 export const orchestratorMcpReadOnlySubagentSend = (input: {
@@ -641,6 +652,8 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   runId: RunId,
   taskId: Schema.optional(NodeId),
   status: OrchestrationV2RunStatus,
+  /** With `queued`: what waits ahead of the message, such as a question. */
+  note: Schema.optional(Schema.String),
   delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
   /** With `steered`: whether the provider has read the message yet. */
   read: Schema.optional(Schema.Boolean),

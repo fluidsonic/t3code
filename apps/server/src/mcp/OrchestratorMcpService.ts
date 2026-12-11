@@ -67,6 +67,7 @@ import {
   ThreadId,
   isOrchestrationV2WorkActive,
   latestProviderTurnForAttempt,
+  orchestratorMcpQueuedBehindQuestion,
   orchestratorMcpThreadReadOnly,
   resolveProjectProviderInstanceEnabled,
   liveQuestionRequestIds,
@@ -1650,6 +1651,28 @@ const make = Effect.gen(function* () {
         : yield* loadTargetThread(scope, threadId);
     return { ...caller, target } as const;
   });
+
+  /** Live questions the thread's active turn waits on, read from pending requests and active runs only. */
+  const liveQuestionsOn = Effect.fn("OrchestratorMcpService.liveQuestionsOn")(function* (input: {
+    readonly projectId: ProjectId;
+    readonly threadId: ThreadId;
+  }) {
+    const { runs, runtimeRequests } = yield* threadManagement.getProjectThreadRecords(
+      input,
+      ["runs", "runtimeRequests"],
+      {
+        runStatuses: ThreadManagementService.ACTIVE_RUN_STATUSES,
+        runtimeRequestStatuses: ["pending"],
+      },
+    );
+    if (runtimeRequests.length === 0) return [];
+    const { providerTurns } = yield* threadManagement.getProjectThreadRecords(
+      input,
+      ["providerTurns"],
+      { providerTurnAttemptIds: runs.flatMap((run) => run.activeAttemptId ?? []) },
+    );
+    return liveQuestionRequestIds({ runtimeRequests, providerTurns });
+  }, Effect.mapError(threadManagementFailure));
 
   /** Cross-thread writes require a live caller run; stale session credentials cannot authorize them. */
   const assertLiveCallerForOtherThread = (
@@ -4064,6 +4087,11 @@ const make = Effect.gen(function* () {
                   ),
           ),
         );
+      // A send queued behind a live question says so, so the agent never takes it for the answer.
+      const questionIds =
+        result.delivery === "queued"
+          ? yield* liveQuestionsOn({ projectId: target.thread.projectId, threadId: input.threadId })
+          : [];
       return {
         threadId: input.threadId,
         link: threadLinkFor(scope, input.threadId, target.thread.title),
@@ -4071,6 +4099,11 @@ const make = Effect.gen(function* () {
         runId: result.run.id,
         ...(result.run.delegatedTaskId === undefined ? {} : { taskId: result.run.delegatedTaskId }),
         status: result.run.status,
+        ...(questionIds.length === 0
+          ? {}
+          : {
+              note: orchestratorMcpQueuedBehindQuestion(input.threadId, result.run.id, questionIds),
+            }),
         delivery: result.delivery,
         ...(result.read === undefined ? {} : { read: result.read }),
       } satisfies OrchestratorMcpThreadSendResult;

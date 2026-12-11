@@ -7432,7 +7432,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         input.command.threadId,
         turnStartedModes(input.projection.attempts, targetRun),
       );
-      // An agent's steer never reaches a live question the turn waits on; queued promotions still steer.
+      // An agent's explicit steer never reaches a live question the turn waits on (its automatic
+      // sends queue in dispatchMessage); queued promotions still steer.
       if (input.command.type === "message.dispatch" && input.creationSource === "mcp") {
         const requestIds = liveQuestionRequestIds({
           runtimeRequests: input.projection.runtimeRequests,
@@ -8460,6 +8461,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ) {
           dispatchMode = { type: "queue_after_active" };
         }
+      }
+    }
+    // A steer never reaches a live question the turn waits on, so an agent's automatic send
+    // waits behind it. An explicit steer is refused when it gets there.
+    if (
+      command.deliveryIntent === "auto" &&
+      command.creationSource === "mcp" &&
+      dispatchMode.type === "steer_active"
+    ) {
+      const targetRunId = dispatchMode.targetRunId;
+      const target = projection.runs.find((run) => run.id === targetRunId);
+      if (
+        target !== undefined &&
+        liveQuestionRequestIds({
+          runtimeRequests: projection.runtimeRequests,
+          providerTurns: projection.providerTurns.filter(
+            (turn) => turn.runAttemptId === target.activeAttemptId,
+          ),
+        }).length > 0
+      ) {
+        dispatchMode = { type: "queue_after_active" };
       }
     }
     // An explicit restart that Stop reached has only its start left, so it
