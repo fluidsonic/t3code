@@ -2,6 +2,7 @@
 import type { RuntimeMode } from "@t3tools/contracts";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 export interface AcpRuntimePolicy {
@@ -218,10 +219,7 @@ function acpMutationStaysInWorkspace(
   changedPaths: AcpChangedPaths,
 ): boolean {
   if (changedPaths === "unknown" || changedPaths.length === 0) return false;
-  const cwd =
-    typeof runtimePolicy.cwd === "string" && runtimePolicy.cwd.trim().length > 0
-      ? (resolveAcpPermissionPath(runtimePolicy.cwd, process.cwd()) ?? null)
-      : null;
+  const cwd = acpPolicyCwd(runtimePolicy);
   const roots: Array<string> = [];
   if (cwd !== null) {
     const canonicalCwd = acpCanonicalPathForContainment(cwd);
@@ -238,20 +236,45 @@ function acpMutationStaysInWorkspace(
     const canonicalRoot = acpCanonicalPathForContainment(resolved);
     if (canonicalRoot !== undefined) roots.push(canonicalRoot);
   }
-  if (roots.length === 0) return false;
+  return acpChangedPathsStayInRoots(changedPaths, roots, cwd);
+}
 
-  for (const changedPath of changedPaths) {
+function acpPolicyCwd(runtimePolicy: AcpRuntimePolicy): string | null {
+  return typeof runtimePolicy.cwd === "string" && runtimePolicy.cwd.trim().length > 0
+    ? (resolveAcpPermissionPath(runtimePolicy.cwd, process.cwd()) ?? null)
+    : null;
+}
+
+/** True when every path, resolved through symlinks, is inside one of the canonical `roots`. */
+function acpChangedPathsStayInRoots(
+  changedPaths: ReadonlyArray<string>,
+  roots: ReadonlyArray<string>,
+  cwd: string | null,
+): boolean {
+  if (roots.length === 0) return false;
+  return changedPaths.every((changedPath) => {
     const resolved = resolveAcpPermissionPath(changedPath, cwd);
     const canonicalPath =
       resolved === undefined ? undefined : acpCanonicalPathForContainment(resolved);
-    if (
-      canonicalPath === undefined ||
-      !roots.some((root) => acpPathIsWithinRoot(canonicalPath, root))
-    ) {
-      return false;
-    }
-  }
-  return true;
+    return (
+      canonicalPath !== undefined && roots.some((root) => acpPathIsWithinRoot(canonicalPath, root))
+    );
+  });
+}
+
+/** True when the request edits, deletes or moves files and every path it names is in the system temp folder. */
+export function acpChangeStaysInTempFolder(
+  runtimePolicy: AcpRuntimePolicy,
+  request: EffectAcpSchema.RequestPermissionRequest,
+): boolean {
+  if (!isAcpMutationKind(request.toolCall.kind ?? "other")) return false;
+  const changedPaths = acpChangedPathsOfToolCall(request.toolCall);
+  if (changedPaths === "unknown" || changedPaths.length === 0) return false;
+  const tempRoot = acpCanonicalPathForContainment(NodeOS.tmpdir());
+  return (
+    tempRoot !== undefined &&
+    acpChangedPathsStayInRoots(changedPaths, [tempRoot], acpPolicyCwd(runtimePolicy))
+  );
 }
 
 function acpOperationDisposition(
