@@ -25,9 +25,11 @@ import {
   MAX_STASH_ENTRIES,
   type PromptStashEntry,
   partitionStashAttachments,
+  promptAfterStashRestore,
   usePromptStashStore,
 } from "../../promptStashStore";
 import type { PendingUserInputProgress } from "../../pendingUserInput";
+import { composerDraftIsShellCommand } from "@t3tools/client-runtime/user-shell-command";
 import { type PendingUserInput } from "../../session-logic";
 import { type ReviewCommentContext } from "../../reviewCommentContext";
 import { collapseExpandedComposerCursor } from "../../composer-logic";
@@ -301,6 +303,22 @@ export function useComposerStash(input: {
     ) {
       return;
     }
+    const currentShellMode = composerDraftIsShellCommand(
+      getComposerDraft(composerDraftTarget) ?? { prompt: "" },
+    );
+    // Shell commands only: a command and prose never merge, so the entry stays in the stash.
+    if (menuEntry.shellCommand === true || currentShellMode) {
+      const outcome = promptAfterStashRestore({
+        currentPrompt: promptRef.current,
+        currentShellMode,
+        restoredPrompt: menuEntry.prompt,
+        restoredShellCommand: menuEntry.shellCommand === true,
+      });
+      if ("refused" in outcome) {
+        toastManager.add({ type: "info", title: outcome.refused });
+        return;
+      }
+    }
 
     const { entry, durable } = takeStashEntry(menuEntry.id);
     if (!entry) return;
@@ -342,18 +360,39 @@ export function useComposerStash(input: {
         : reference.source;
     });
     const currentPrompt = promptRef.current;
-    const nextPrompt =
-      restoredPrompt.length === 0
-        ? currentPrompt
-        : currentPrompt.trim().length
-          ? `${currentPrompt.replace(/\s+$/, "")}\n\n${restoredPrompt}`
-          : restoredPrompt;
-    let promptChanged = nextPrompt !== currentPrompt;
-    if (promptChanged) {
-      promptRef.current = nextPrompt;
-      setComposerDraftPrompt(composerDraftTarget, nextPrompt);
-      setComposerCursor(collapseExpandedComposerCursor(nextPrompt, nextPrompt.length));
-      setComposerTrigger(null);
+    let promptChanged = false;
+    if (entry.shellCommand === true || currentShellMode) {
+      const outcome = promptAfterStashRestore({
+        currentPrompt,
+        currentShellMode,
+        restoredPrompt,
+        restoredShellCommand: entry.shellCommand === true,
+      });
+      if (!("refused" in outcome) && outcome.prompt !== currentPrompt) {
+        promptChanged = true;
+        promptRef.current = outcome.prompt;
+        setComposerDraftPrompt(composerDraftTarget, outcome.prompt, {
+          shellMode: outcome.shellMode,
+        });
+        setComposerCursor(
+          collapseExpandedComposerCursor(outcome.prompt, outcome.prompt.length, outcome.shellMode),
+        );
+        setComposerTrigger(null);
+      }
+    } else {
+      const nextPrompt =
+        restoredPrompt.length === 0
+          ? currentPrompt
+          : currentPrompt.trim().length
+            ? `${currentPrompt.replace(/\s+$/, "")}\n\n${restoredPrompt}`
+            : restoredPrompt;
+      promptChanged = nextPrompt !== currentPrompt;
+      if (promptChanged) {
+        promptRef.current = nextPrompt;
+        setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+        setComposerCursor(collapseExpandedComposerCursor(nextPrompt, nextPrompt.length));
+        setComposerTrigger(null);
+      }
     }
 
     let unrestoredFileNames: string[] = [];
@@ -635,6 +674,9 @@ export function useComposerStash(input: {
     const trimmedPrompt = promptRef.current.trimEnd();
     // A trailing chip only parses with whitespace after it, so keep one space to restore it.
     const prompt = restoreTrailingTokenSpace(trimmedPrompt, collectComposerPromptInlineTokens);
+    const shellCommand = composerDraftIsShellCommand(
+      getComposerDraft(composerDraftTarget) ?? { prompt: "" },
+    );
     const attachmentDraft = readAttachmentDraft();
     const images = [...attachmentDraft.images];
     const files = [...attachmentDraft.files];
@@ -739,6 +781,7 @@ export function useComposerStash(input: {
         unreadableImageNames: [],
         pendingImageCount: images.length,
         ...(stashedRecords.length > 0 ? { records: stashedRecords } : {}),
+        ...(shellCommand ? { shellCommand: true } : {}),
       });
 
       // A full or rejected write kept nothing, so leave the composer untouched.

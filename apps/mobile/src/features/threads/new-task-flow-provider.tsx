@@ -8,6 +8,8 @@ import { subscribeAppActive } from "../../lib/appState";
 import { useNowMinuteMs } from "../../lib/clock";
 import { m, type MessageResolver } from "../../i18n/messages";
 import * as Dialog from "../../components/ui/Dialog";
+import { readCanRunShellCommands } from "../../state/shell-commands";
+import { resolveComposerShellSend } from "../../lib/composerShellCommand";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type {
@@ -26,6 +28,7 @@ import {
 } from "@t3tools/contracts";
 import { threadContextsOutsideEnvironment } from "@t3tools/shared/composerContextReferences";
 import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triagePrompt";
+import { shellCommandMessageText } from "@t3tools/shared/shellCommand";
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
 
@@ -567,7 +570,10 @@ export function NewTaskFlowProvider(
     if (!selectedProjectDraftKey) {
       return;
     }
-    setComposerDraftText(selectedProjectDraftKey, value);
+    setComposerDraftText(selectedProjectDraftKey, value, {
+      canRunShellCommands:
+        selectedProject !== null && readCanRunShellCommands(selectedProject.environmentId),
+    });
   };
   const replaceAttachments = (nextAttachments: ReadonlyArray<DraftComposerAttachment>) => {
     if (!selectedProjectDraftKey) {
@@ -844,6 +850,11 @@ export function NewTaskFlowProvider(
     if ((text.length === 0 && draft.attachments.length === 0) || !draftModelSelection) {
       return null;
     }
+    const shellSend = resolveComposerShellSend({
+      draft,
+      canRunShellCommands: readCanRunShellCommands(selectedProject.environmentId),
+    });
+    if (shellSend.kind === "empty" || shellSend.kind === "blocked") return null;
     if (
       threadContextsOutsideEnvironment({
         text: draft.text,
@@ -861,7 +872,9 @@ export function NewTaskFlowProvider(
       threadId: ThreadId.make(metadata.threadId),
       messageId: MessageId.make(metadata.messageId),
       commandId: CommandId.make(metadata.commandId),
-      text,
+      ...(shellSend.kind === "command"
+        ? { text: shellCommandMessageText(shellSend.command), shellCommand: true }
+        : { text }),
       attachments: draft.attachments,
       context: draft.context,
       modelSelection: draftModelSelection,

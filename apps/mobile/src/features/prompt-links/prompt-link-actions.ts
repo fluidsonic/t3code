@@ -17,9 +17,10 @@ export function showPromptLinkNotice(notice: string): void {
   Dialog.alert(m(msg("Prompt from a link")), notice);
 }
 
+// A link fills prose; only the person typing `!` makes a command.
 function replaceDraftWithPrompt(draftKey: string, text: string): void {
   replaceComposerDraftAttachments(draftKey, []);
-  setComposerDraftText(draftKey, text);
+  setComposerDraftText(draftKey, text, { shellMode: false });
 }
 
 export async function applyLinkedPromptToThreadDraft(
