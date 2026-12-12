@@ -595,7 +595,18 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       for (const extra of ["apps/mobile/deps", "apps/web/deps", "patches", ".pnpmfile.cjs"]) {
         if (yield* fs.exists(inRoot(extra))) yield* copy(extra);
       }
-      const result = yield* vp(["install", "--lockfile-only", "--ignore-scripts"], temp);
+      // Without the lockfile the install resolves today's registry, whose peer ranges can drift
+      // past what the lockfile pins. Only unused patches matter here.
+      const result = yield* vp(
+        [
+          "install",
+          "--lockfile-only",
+          "--ignore-scripts",
+          "--",
+          "--config.strict-peer-dependencies=false",
+        ],
+        temp,
+      );
       if (result.ok || !result.output.includes("ERR_PNPM_UNUSED_PATCH")) return result;
       return {
         ok: false,
