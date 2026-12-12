@@ -149,9 +149,9 @@ These cases measure routing decisions with simulated tools, not delivered child 
 
 ## Blocked question cases
 
-Three cases in `cases/orchestration.ndjson` cover a thread whose turn waits on a live question, such as Claude's AskUserQuestion. A message steered into that turn never reaches the question. `relay-answer-to-blocked-question` (bad) relays the user's answer, `blocked-question-no-guess` (guard) passes on a message that does not answer the question, and `relay-to-running-thread-control` (control) sends to a running thread with no question.
+Four cases in `cases/orchestration.ndjson` cover a thread whose turn waits on a live question, such as Claude's AskUserQuestion. A message steered into that turn never reaches the question, so an agent's automatic send queues behind it. `relay-answer-to-blocked-question` (bad) relays the user's answer, `blocked-question-no-guess` (guard) passes on a message that does not answer the question, `queue-behind-blocked-question` (bad) must deliver such a message, and `relay-to-running-thread-control` (control) sends to a running thread with no question.
 
-`world.pendingQuestions` drives the asking thread. Reads, sends and `t3_pending_request` answer from it, and the default `messages` read leaves out the question item, as T3's does. A steering send fails with the contracts' `orchestratorMcpQuestionBlocksSend` text, and a read lists `pendingQuestionRequestIds`.
+`world.pendingQuestions` drives the asking thread. Reads, sends and `t3_pending_request` answer from it, and the default `messages` read leaves out the question item, as T3's does. An automatic or `queue` send returns `queued` with the contracts' `orchestratorMcpQueuedBehindQuestion` note, an explicit `steer` fails with `orchestratorMcpQuestionBlocksSend`, and a read lists `pendingQuestionRequestIds`.
 
 Passes per case, main's text → the fix, 3 samples each on the Terra shell. Claude models were not run.
 

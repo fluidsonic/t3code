@@ -27,7 +27,7 @@ describe("Regressions: Steering & Stop Safety", () => {
   });
 
   it.effect(
-    "[PR #52085] refuses an agent steer into a turn waiting on a live user question",
+    "[PR #52085] refuses an agent steer into a turn waiting on a live user question, and queues its automatic send",
     () => {
       const t1 = Thread.ref("no-agent-steer-on-question");
       return story(
@@ -42,8 +42,19 @@ describe("Regressions: Steering & Stop Safety", () => {
         ),
         Story.rejected("OrchestratorSteerBlockedByQuestionError"),
 
+        // Another thread's message must still reach the thread, after the question.
+        Story.when(
+          Thread.steer(t1, "agent follow-up", {
+            createdBy: "agent",
+            creationSource: "mcp",
+            deliveryIntent: "auto",
+          }),
+        ),
+        Story.runs(t1, ["running", "queued"]),
+
         Story.emit(Provider.turnCompleted(t1)),
-        Story.runs(t1, ["completed"]),
+        Story.turnStarts(t1, /agent follow-up/),
+        Story.runs(t1, ["completed", "running"]),
       );
     },
   );

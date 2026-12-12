@@ -99,6 +99,7 @@ interface SendOptions {
   readonly createdBy?: "user" | "agent";
   readonly creationSource?: "web" | "mcp" | "provider" | "server";
   readonly senderThreadId?: ThreadId;
+  readonly deliveryIntent?: "auto";
   readonly freshContext?: boolean;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly notification?: OrchestrationV2Notification;
@@ -127,6 +128,7 @@ const dispatchMessage = (
   ...(options.scheduledTaskId === undefined ? {} : { scheduledTaskId: options.scheduledTaskId }),
   ...(options.notification === undefined ? {} : { notification: options.notification }),
   dispatchMode,
+  ...(options.deliveryIntent === undefined ? {} : { deliveryIntent: options.deliveryIntent }),
   createdBy: options.createdBy ?? "user",
   creationSource: options.creationSource ?? "web",
 });
