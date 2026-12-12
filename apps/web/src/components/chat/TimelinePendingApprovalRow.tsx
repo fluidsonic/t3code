@@ -94,8 +94,15 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
           />
         )}
       </div>
+      {approval.explanation ? (
+        <p className="whitespace-pre-wrap text-muted-foreground select-text wrap-anywhere">
+          {approval.explanation}
+        </p>
+      ) : null}
       {approval.reason ? (
-        <p className="text-muted-foreground select-text wrap-anywhere">{approval.reason}</p>
+        <p className="whitespace-pre-wrap text-muted-foreground select-text wrap-anywhere">
+          {approval.reason}
+        </p>
       ) : null}
       {canRespond ? (
         onRespondToApproval ? (
