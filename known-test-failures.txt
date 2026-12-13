@@ -7,3 +7,5 @@ a page's title change without navigation reaches its session
 stops an agent's server through its job's group
 whether the keyboard opened it
 a shortcut conditioned on rightPanelOpen sees the thread's open right panel
+getAgentAwarenessSnapshot filters catch-up candidates by live work and completedAfter cutoff
+getThreadRecords filters a message's current run and first user_message item through the message index
