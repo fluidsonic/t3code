@@ -402,6 +402,31 @@ export function AppearanceSettingsPanel() {
             />
           }
         />
+        <SettingsRow
+          {...searchableSetting("timeline-minimap")}
+          description={gt`Show a rail beside the chat for jumping between your messages.`}
+          resetAction={
+            settings.timelineMinimapEnabled !== DEFAULT_UNIFIED_SETTINGS.timelineMinimapEnabled ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset timeline minimap to default`}
+                onClick={() =>
+                  updateSettings({
+                    timelineMinimapEnabled: DEFAULT_UNIFIED_SETTINGS.timelineMinimapEnabled,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.timelineMinimapEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ timelineMinimapEnabled: Boolean(checked) })
+              }
+              aria-label={gt`Show timeline minimap`}
+            />
+          }
+        />
         <AdvancedSettings
           targetIds={[
             searchableSetting("panel-animations").id,
