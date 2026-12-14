@@ -553,6 +553,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.boringSidebarMultilineRows !== DEFAULT_UNIFIED_SETTINGS.boringSidebarMultilineRows
       ? [gt`Two-line folder rows`]
       : []),
+    ...(settings.commandPaletteSuggestionsEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.commandPaletteSuggestionsEnabled
+      ? [gt`Command palette suggestions`]
+      : []),
     ...(settings.sidebarAutoSettleAfterDays !== DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays
       ? [gt`Auto-settle inactive threads`]
       : []),
@@ -771,6 +775,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
       boringSidebarEnabled: DEFAULT_UNIFIED_SETTINGS.boringSidebarEnabled,
       boringSidebarMultilineRows: DEFAULT_UNIFIED_SETTINGS.boringSidebarMultilineRows,
+      commandPaletteSuggestionsEnabled: DEFAULT_UNIFIED_SETTINGS.commandPaletteSuggestionsEnabled,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
@@ -1069,6 +1074,38 @@ export function GeneralSettingsPanel() {
           }
         />
         <BoringSidebarRow />
+        <SettingsRow
+          {...setting("command-palette-suggestions")}
+          description={
+            <T>
+              While you search the command palette, also list options from inside its menus, such as
+              a theme or a project to start a thread in.
+            </T>
+          }
+          resetAction={
+            settings.commandPaletteSuggestionsEnabled !==
+            DEFAULT_UNIFIED_SETTINGS.commandPaletteSuggestionsEnabled ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset command palette suggestions to default`}
+                onClick={() =>
+                  updateSettings({
+                    commandPaletteSuggestionsEnabled:
+                      DEFAULT_UNIFIED_SETTINGS.commandPaletteSuggestionsEnabled,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.commandPaletteSuggestionsEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ commandPaletteSuggestionsEnabled: Boolean(checked) })
+              }
+              aria-label={gt`Command palette suggestions`}
+            />
+          }
+        />
       </SettingsSection>
 
       <SettingsSection {...subsection("confirmations")}>

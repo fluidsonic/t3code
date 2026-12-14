@@ -216,9 +216,9 @@ export function filterWithoutMovedCopies<T extends MovableThread>(
 
 /**
  * Filters a thread list to top-level searchable conversations: excludes archived
- * threads, subagents, remote delegates (`delegatedFrom`), side chats, workflow
- * steps, and departed handoff copies. An unsettled delegate whose parent moved away
- * has no other place, so search finds it.
+ * threads (or, with `archived`, keeps only them), subagents, remote delegates
+ * (`delegatedFrom`), side chats, workflow steps, and departed handoff copies. An
+ * unsettled delegate whose parent moved away has no other place, so search finds it.
  */
 export function filterSearchableThreads<
   T extends MovableThread &
@@ -227,11 +227,12 @@ export function filterSearchableThreads<
       readonly parentMoved?: EnvironmentThreadShell["parentMoved"];
       readonly settledOverride?: EnvironmentThreadShell["settledOverride"] | undefined;
     },
->(threads: ReadonlyArray<T>): T[] {
+>(threads: ReadonlyArray<T>, options?: { readonly archived?: boolean }): T[] {
+  const archived = options?.archived ?? false;
   return filterWithoutMovedCopies(
     threads,
     (thread) =>
-      thread.archivedAt === null &&
+      (thread.archivedAt !== null) === archived &&
       !isFoundUnderParent(thread) &&
       isListedThreadLineage(thread.lineage),
   );
