@@ -323,6 +323,7 @@ const launchesThread = McpToolAccess.startsThreads(
       const threadId = ThreadId.make(commandId);
       const messageId = MessageId.make(commandId);
       const attachments = input.attachments ?? [];
+      if (input.group !== undefined) yield* SpawnGroup.requireThreadGroups(scope);
       if (input.generateTitle === true && !input.message?.trim() && attachments.length === 0)
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
@@ -642,6 +643,7 @@ const launchesThread = McpToolAccess.startsThreads(
         interactionMode,
         // A worker gets its caller's tools as they are now; later changes stay with the caller.
         ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
+        ...(input.group === undefined ? {} : { group: input.group }),
         workspaceStrategy: strategy ?? { type: "root" },
         // A blank message is no message: clients that fill every optional field send "".
         ...(!input.message?.trim() && attachments.length === 0
@@ -744,10 +746,12 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             runId: launched.runId,
             link: launched.link ?? null,
           });
-        // A task or a workflow step there belongs to its run here, not to a group.
+        // A task or a workflow step there belongs to its run here, not to a group. The machine
+        // there started a thread given its own group in it.
         if (
           caller === undefined ||
           Option.isNone(forwarding) ||
+          input.group !== undefined ||
           input.delegatedFrom !== undefined ||
           input.workflowRun !== undefined
         )
