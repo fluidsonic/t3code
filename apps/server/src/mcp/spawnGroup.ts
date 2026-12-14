@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 
 import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { sameThreadGroup, type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -12,6 +13,18 @@ import type * as ThreadManagement from "../orchestration-v2/ThreadManagementServ
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 
 type Threads = ThreadManagement.ThreadManagementService["Service"];
+
+/** Refuses a call that names a group while Thread groups is off, before it changes anything. */
+export const requireThreadGroups = (scope: McpInvocationScope) =>
+  scope.threadGroups === true
+    ? Effect.void
+    : Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message:
+            "Thread groups is off on this machine. The user can turn it on in its Settings → Labs.",
+        }),
+      );
 
 /**
  * Puts a thread this machine just created in `group`. The command id is the thread's, so it joins
