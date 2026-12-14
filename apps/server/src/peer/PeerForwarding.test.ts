@@ -25,7 +25,10 @@ import { McpSchema, McpServer } from "effect/ai";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
-import type { ProjectionTimelinePageOptions } from "../orchestration-v2/ProjectionStore.ts";
+import {
+  emptyTokenUsageTotals,
+  type ProjectionTimelinePageOptions,
+} from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
@@ -114,6 +117,8 @@ const boxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) => {
     getProjectThreadRecords: (input) => projectionOf(input.threadId),
     getThreadRecords: (threadId) => projectionOf(threadId),
     getRunCount: () => Effect.succeed(1),
+    getThreadUsage: () =>
+      Effect.succeed({ total: { ...emptyTokenUsageTotals, activeMs: 0 }, runs: [] }),
     getTimelinePage: (_threadId, options) =>
       Ref.update(seen, (current) => ({ ...current, reads: [...current.reads, options] })).pipe(
         Effect.as({ items: [], totalItems: 0, hasMore: false, hasEarlier: false }),
