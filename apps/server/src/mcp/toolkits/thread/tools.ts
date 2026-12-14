@@ -90,7 +90,7 @@ const commandTool = {
     SecureRandom.SecureRandom,
   ],
 };
-// Its own tool, so a machine with Labs → Thread groups off advertises nothing about groups.
+// Hidden while Labs → Thread groups is off. Launch and fork schemas are static.
 const ThreadGroupTool = Tool.make("t3_thread_group", {
   ...commandTool,
   description:
@@ -209,6 +209,9 @@ const ThreadTransferTool = Tool.make("t3_thread_transfer", {
     sourcePoint: Schema.optional(OrchestrationV2ThreadForkSourcePoint),
     targetThreadId: Schema.optional(ThreadId),
     title: Schema.optional(TrimmedNonEmptyString),
+    group: Schema.optional(
+      ThreadGroup.annotate({ description: "fork: this group, not its source's." }),
+    ),
   }),
   success: Schema.Union([
     Schema.Struct({ sequence: NonNegativeInt, targetThreadId: ThreadId }),

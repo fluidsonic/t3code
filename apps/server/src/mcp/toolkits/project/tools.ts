@@ -19,6 +19,7 @@ import {
   OrchestratorMcpClientRequestId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
+  OrchestratorMcpLaunchGroup,
   OrchestratorMcpModelSelection,
   OrchestratorMcpThreadImportInput,
   OrchestratorMcpThreadImportResult,
@@ -215,6 +216,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     generateTitle: Schema.optional(Schema.Boolean),
     modelSelection: Schema.optional(OrchestratorMcpModelSelection),
     runtimeMode: Schema.optional(RuntimeMode),
+    group: Schema.optional(OrchestratorMcpLaunchGroup),
     workspaceStrategy: Schema.optional(
       ThreadLaunchWorkspaceStrategy.annotate({
         description:
