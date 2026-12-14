@@ -573,7 +573,7 @@ function SnoozeMenuButton(props: {
       onDoubleClick={(event) => event.stopPropagation()}
       className={cn(
         "inline-flex h-full cursor-pointer items-center gap-0.5 rounded-md bg-transparent px-1.5 text-xs",
-        onDismissWoke ? "text-info-foreground" : "text-muted-foreground hover:text-foreground",
+        onDismissWoke ? "text-muted-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     />
   );
@@ -861,7 +861,7 @@ export function resolveThreadStatusPresentation(
                     ? {
                         label: gt({ context: "thread status: woke from snooze" })`Woke`,
                         icon: "woke" as const,
-                        className: "text-info-foreground",
+                        className: "text-muted-foreground",
                       }
                     : input.unread
                       ? {
