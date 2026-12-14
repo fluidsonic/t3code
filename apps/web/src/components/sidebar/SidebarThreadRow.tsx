@@ -762,13 +762,13 @@ export function resolveThreadStatusPresentation(
         ? {
             label: gt({ context: "thread status: needs approval" })`Approval`,
             icon: "approval" as const,
-            className: "text-warning-foreground",
+            className: "text-orange-500 dark:text-orange-400",
           }
         : input.status === "input"
           ? {
               label: gt({ context: "thread status: needs user input" })`Input`,
               icon: "input" as const,
-              className: "text-indigo-600 dark:text-indigo-300",
+              className: "text-orange-500 dark:text-orange-400",
             }
           : input.status === "action"
             ? {
@@ -777,7 +777,7 @@ export function resolveThreadStatusPresentation(
                     "thread status: the agent waits until the user does something outside the thread",
                 })`Needs you`,
                 icon: "action" as const,
-                className: "text-indigo-600 dark:text-indigo-300",
+                className: "text-orange-500 dark:text-orange-400",
               }
             : input.status === "request"
               ? {
@@ -789,7 +789,7 @@ export function resolveThreadStatusPresentation(
                 ? {
                     label: gt({ context: "thread status: usage limited" })`Limited`,
                     icon: "failed" as const,
-                    className: "text-warning-foreground",
+                    className: "text-muted-foreground",
                   }
                 : input.status === "failed"
                   ? {
