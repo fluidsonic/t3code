@@ -351,7 +351,7 @@ export function ThreadRowStatus(props: {
           name="alarm.fill"
           size={WOKE_ICON_SIZE}
           tintColorClassName={
-            selected ? selectedThreadRowColors.iconTintClassName : "accent-adaptive-sky-600-400"
+            selected ? selectedThreadRowColors.iconTintClassName : "accent-foreground-muted"
           }
           type="monochrome"
           weight="semibold"
@@ -359,7 +359,7 @@ export function ThreadRowStatus(props: {
         <Text
           className={cn(
             "text-xs font-t3-bold",
-            selected ? selectedThreadRowColors.foregroundClassName : "text-adaptive-sky-600-400",
+            selected ? selectedThreadRowColors.foregroundClassName : "text-foreground-muted",
           )}
         >
           {gt({ context: "thread came back from snooze" })`Woke`}
