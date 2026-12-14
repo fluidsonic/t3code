@@ -21,6 +21,7 @@ import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import * as SpawnGroup from "../../spawnGroup.ts";
 import {
   dispatchFailure,
   newCommandId,
@@ -172,17 +173,7 @@ const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A,
 
 // The tool is hidden while the setting is off. A call that still arrives is refused here too.
 const threadGroupsOn = McpInvocationContext.McpInvocationContext.pipe(
-  Effect.flatMap((scope) =>
-    scope.threadGroups === true
-      ? Effect.void
-      : Effect.fail(
-          new OrchestratorMcpFailure({
-            code: "capability_denied",
-            message:
-              "Thread groups is off on this machine. The user can turn it on in its Settings → Labs.",
-          }),
-        ),
-  ),
+  Effect.flatMap(SpawnGroup.requireThreadGroups),
 );
 
 export const layer = McpToolAccess.toLayer(ThreadToolkit, {
@@ -280,6 +271,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               .pipe(Effect.mapError(dispatchFailure));
             return { sequence: result.sequence, targetThreadId };
           }
+          if (input.group !== undefined) yield* threadGroupsOn;
           const targetThreadId = ThreadId.make(`${commandId}:fork`);
           const title = firstLineTitle(input.title);
           const result = yield* threads
@@ -290,6 +282,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               targetThreadId,
               sourcePoint,
               ...(title === undefined ? {} : { title }),
+              ...(input.group === undefined ? {} : { group: input.group }),
               createdBy: "agent",
               creationSource: "mcp",
             })
