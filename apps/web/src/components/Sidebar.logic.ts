@@ -1276,16 +1276,16 @@ export function resolveThreadStatusPill(input: {
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return {
       label: msg("Pending Approval"),
-      colorClass: "text-amber-600 dark:text-amber-300/90",
-      dotClass: "bg-amber-500 dark:bg-amber-300/90",
+      colorClass: "text-orange-500 dark:text-orange-400",
+      dotClass: "bg-orange-500 dark:bg-orange-400",
       pulse: false,
     };
   }
 
   const needsYou = {
     label: msg("Needs you"),
-    colorClass: "text-indigo-600 dark:text-indigo-300/90",
-    dotClass: "bg-indigo-500 dark:bg-indigo-300/90",
+    colorClass: "text-orange-500 dark:text-orange-400",
+    dotClass: "bg-orange-500 dark:bg-orange-400",
     pulse: false,
   };
   if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
