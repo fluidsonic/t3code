@@ -1074,6 +1074,26 @@ function isEmptyRecord(value: unknown): boolean {
   );
 }
 
+// call_mcp_tool asks as "MCP Tool <tool>"; through T3's `tool_call` proxy that hides the real tool.
+function antigravityProxiedMcpToolPrompt(
+  toolCall: EffectAcpSchema.RequestPermissionRequest["toolCall"],
+): string | undefined {
+  if (toolCall.title?.trim().startsWith("MCP Tool ") !== true) return undefined;
+  const server = firstNonBlankString(toolCall.rawInput, ["ServerName"])?.trim();
+  const tool = firstNonBlankString(toolCall.rawInput, ["ToolName"])?.trim();
+  if (server === undefined || tool === undefined) return undefined;
+  const proxied =
+    server === "t3-code" && tool === "tool_call"
+      ? firstNonBlankString(
+          Predicate.isObject(toolCall.rawInput)
+            ? (toolCall.rawInput as Record<string, unknown>).Arguments
+            : undefined,
+          ["name"],
+        )?.trim()
+      : undefined;
+  return `${server}: ${proxied ?? tool}`;
+}
+
 /** Surfaces Antigravity's native command and file-path fields in approval cards without truncation. */
 export function antigravityApprovalPresentation(
   request: EffectAcpSchema.RequestPermissionRequest,
@@ -1087,6 +1107,8 @@ export function antigravityApprovalPresentation(
   ) {
     return undefined;
   }
+  const mcpToolPrompt = antigravityProxiedMcpToolPrompt(request.toolCall);
+  if (mcpToolPrompt !== undefined) return { prompt: mcpToolPrompt };
   const requestCommand = extractAntigravityCommand({
     data: { rawInput: request.toolCall.rawInput, rawOutput: request.toolCall.rawOutput },
   });
