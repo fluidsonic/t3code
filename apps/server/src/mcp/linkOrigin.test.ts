@@ -145,6 +145,7 @@ const makeTestLayer = () => {
               interactionMode: input.interactionMode,
               branch: null,
               worktreePath: null,
+              ...(input.group === undefined ? {} : { group: input.group }),
               ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
               ...(input.launchedFrom === undefined ? {} : { launchedFrom: input.launchedFrom }),
               ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
@@ -548,17 +549,37 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
           Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
         );
 
-      // Off: no offered tool names groups, and a direct call finds no tool.
+      // Off: no offered tool's name or description names groups, and a direct call finds no tool.
+      // The schemas are static, so `group` params stay but are refused.
       const whileOff = yield* offered(agent(false));
       assert.isTrue(whileOff.some((tool) => tool.name === "t3_thread_organize"));
       assert.deepEqual(
         whileOff
-          .filter((tool) =>
-            /group/i.test(JSON.stringify([tool.name, tool.description, tool.inputSchema])),
-          )
+          .filter((tool) => /group/i.test(JSON.stringify([tool.name, tool.description])))
           .map((tool) => tool.name),
         [],
       );
+      const named = {
+        id: "named-group",
+        name: "Named",
+        icon: { kind: "lucide", name: "flask-conical", color: "violet" },
+      } as const;
+      for (const [name, args] of [
+        [
+          "t3_thread_launch",
+          {
+            projectId,
+            title: "Named",
+            modelSelection: { instanceId, model: "gpt-5" },
+            group: named,
+          },
+        ],
+        ["create_threads", { threads: [{ title: "Named", group: named }] }],
+        ["t3_thread_transfer", { action: "fork", group: named }],
+      ] as const) {
+        const refused = yield* call(agent(false), name, args);
+        assert.equal(failureCode(refused), "capability_denied", name);
+      }
       const direct = yield* call(agent(false), "t3_thread_group", {
         action: "group",
         group: { id: "sneaky", name: "Sneaky" },
@@ -599,6 +620,13 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.deepEqual(yield* groupOf(first), group);
       assert.deepEqual(yield* groupOf(yield* launch(agent(true), "Second worker")), group);
       assert.deepEqual((yield* listed(agent(true))).group, group);
+
+      // A thread given its own group starts in it and leaves the parent where it was.
+      assert.deepEqual(
+        yield* groupOf(yield* launch(agent(true), "Named", { group: named })),
+        named,
+      );
+      assert.deepEqual(yield* groupOf(parent), group);
 
       // A retry never regroups a thread the user took out.
       yield* setGroup(first, null);
