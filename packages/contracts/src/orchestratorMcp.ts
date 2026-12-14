@@ -354,11 +354,17 @@ export const OrchestratorMcpTaskCancelResult = Schema.Struct({
 });
 export type OrchestratorMcpTaskCancelResult = typeof OrchestratorMcpTaskCancelResult.Type;
 
+/** A group a launched thread starts in, in place of joining its caller's. */
+export const OrchestratorMcpLaunchGroup = ThreadGroup.annotate({
+  description: "Start it in this group, not yours. As in `t3_thread_group`.",
+});
+
 export const OrchestratorMcpCreateThreadRequest = Schema.Struct({
   prompt: Schema.optional(OrchestratorMcpPrompt),
   title: Schema.optional(OrchestratorMcpTitle),
   target: Schema.optional(OrchestratorMcpTarget),
   runtimeMode: Schema.optional(OrchestratorMcpRuntimeMode),
+  group: Schema.optional(OrchestratorMcpLaunchGroup),
 });
 export type OrchestratorMcpCreateThreadRequest = typeof OrchestratorMcpCreateThreadRequest.Type;
 
