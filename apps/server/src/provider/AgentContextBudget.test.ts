@@ -5,6 +5,7 @@ import { ProviderInstanceId } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SecretResolverCore from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -353,6 +354,17 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
           ["send_to_user", { "anthropic/alwaysLoad": true }],
         ]);
       }),
+  );
+
+  // Unlisted tools lose their timeline labels, and Antigravity asks before running them in Auto.
+  it.effect("every advertised tool has a T3 tool presentation", () =>
+    Effect.gen(function* () {
+      const mcp = yield* McpServer.McpServer;
+      const unlisted = mcp.tools
+        .map(({ tool }) => tool.name)
+        .filter((name) => !T3_MCP_TOOL_NAMES.has(name));
+      expect(unlisted).toEqual([]);
+    }),
   );
 
   // CI rejects a PR that raises any value above main's agentContextBudget.json, so growth
