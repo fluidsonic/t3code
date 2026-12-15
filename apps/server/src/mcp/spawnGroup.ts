@@ -92,7 +92,7 @@ const leaveBatch = (threads: Threads, parentId: ThreadId, batch: Batch) =>
   });
 
 /**
- * Groups a thread that `parentId` just launched, while Thread groups is on. An ungrouped parent
+ * Groups a thread that `parentId` just launched, while Thread groups and its automatic grouping are on. An ungrouped parent
  * joins a new group first, so racing launches share it, and leaves it if no thread joins.
  * Never call it for a retry. A linked launch cannot tell, so it passes `once`, a key that lets
  * the parent's command run one time per launched thread.
@@ -104,7 +104,7 @@ export const groupSpawnedThread = Effect.fn("SpawnGroup.groupSpawnedThread")(fun
   joinChild: (group: ThreadGroup) => Effect.Effect<unknown, E, R>,
   once?: string,
 ) {
-  if (scope.threadGroups !== true) return;
+  if (scope.threadGroups !== true || scope.threadGroupsAutoJoin === false) return;
   yield* Effect.acquireUseRelease(
     enterBatch(parentId),
     (batch) => groupInBatch(batch, threads, parentId, joinChild, once),

@@ -566,6 +566,14 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
           group,
         });
 
+      // Automatic grouping off: a launch leaves the parent and the new thread ungrouped.
+      const manual = yield* launch(
+        { ...agent(true), threadGroupsAutoJoin: false },
+        "Launched while grouping new threads is off",
+      );
+      assert.equal(yield* groupOf(manual), null);
+      assert.equal(yield* groupOf(parent), null);
+
       // On: a launch puts the parent and the new thread in one group named after the parent.
       assert.isTrue((yield* offered(agent(true))).some((tool) => tool.name === "t3_thread_group"));
       const retry = { clientRequestId: "first-worker" };
