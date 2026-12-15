@@ -6970,7 +6970,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // The source's lock is held here.
     const groupsFork =
       command.sideChat !== true &&
-      (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled;
+      (yield* serverSettings.getSettings.pipe(
+        Effect.map(
+          (settings) =>
+            settings.threadGroupsEnabled &&
+            (settings.threadGroupsAutoJoin || ("group" in command && command.group !== undefined)),
+        ),
+        Effect.orDie,
+      ));
     const sourceGroup = sourceProjection.thread.group ?? undefined;
     const madeGroup =
       groupsFork && command.group === undefined && sourceGroup === undefined
