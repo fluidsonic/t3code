@@ -6972,7 +6972,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // source joins a new one with it. A side chat does not. The source's lock is held here.
     const groupsFork =
       command.sideChat !== true &&
-      (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled;
+      (yield* serverSettings.getSettings.pipe(
+        Effect.map(
+          (settings) =>
+            settings.threadGroupsEnabled &&
+            (settings.threadGroupsAutoJoin || ("group" in command && command.group !== undefined)),
+        ),
+        Effect.orDie,
+      ));
     const sourceGroup = sourceProjection.thread.group ?? undefined;
     const madeGroup =
       groupsFork && sourceGroup === undefined ? newGroupFor(sourceProjection.thread) : undefined;
