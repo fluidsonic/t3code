@@ -6934,8 +6934,6 @@
   "2cec26b48868bb17": "Create",
   "24f4b84c739c460f": ["Ungroup ", ["name"], "?"],
   "3399ff8d8652ca56": "Threads stay in their current lists.",
-  "9f93cd2411723c4a": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
-  "3842b7c563d94e76": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
   "47cd1f3aafc890ef": [["count", "plural", { "one": [["shown"], " thread"], "other": [["shown"], " threads"] }]],
   "5ca008b1629ffacb": ["Pull requests: ", ["count"]],
   "3e9a8eef15d24479": "Shows the group's threads.",
@@ -7749,5 +7747,9 @@
   "bb1270b2126e33f3": ["On ", ["count"], " environments"],
   "7411bdeb7cecff5d": ["Sign out all other clients on ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Sign out all other clients on ", ["count"], " environments?"],
-  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."]
+  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."],
+  "15abdb0c5bc3187d": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Subagents stay separate.",
+  "b94f212282519c44": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Subagents stay separate.",
+  "db5d0382aa7f6542": "Group new threads automatically",
+  "7ac88c5ea3254674": "Forks and threads an agent starts join the group of the thread they came from. Off, they start ungrouped."
 }
