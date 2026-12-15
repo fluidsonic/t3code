@@ -75,6 +75,8 @@ function makeExecutorLayer(input: {
         steer: () => Effect.void,
         applyModelSelection: () => Effect.void,
         applyThreadTitle: () => Effect.void,
+        pause: () => Effect.succeed("unsupported"),
+        release: () => Effect.succeed(true),
         interruptAndAwaitTerminal: () => Effect.void,
       }),
     ),
