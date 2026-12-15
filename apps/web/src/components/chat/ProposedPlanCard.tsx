@@ -230,6 +230,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
               environmentId={environmentId}
               threadRef={threadRef}
               isStreaming={false}
+              lineBreaks
               headingLevelOffset={3}
             />
           ) : citationSource ? (
@@ -250,6 +251,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
               environmentId={environmentId}
               threadRef={threadRef}
               isStreaming={false}
+              lineBreaks
               headingLevelOffset={3}
             />
           )}
