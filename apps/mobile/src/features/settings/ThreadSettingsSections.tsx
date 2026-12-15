@@ -129,9 +129,17 @@ export function SettingsLabsRouteScreen() {
           setting="threadGroupsEnabled"
           description={
             Platform.OS === "ios"
-              ? gt`Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.`
-              : gt`Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.`
+              ? gt`Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Subagents stay separate.`
+              : gt`Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Subagents stay separate.`
           }
+        />
+        <MachineBetaSection
+          title={gt`Group new threads automatically`}
+          icon="arrow.triangle.branch"
+          capability="threadGroups"
+          requires="threadGroupsEnabled"
+          setting="threadGroupsAutoJoin"
+          description={gt`Forks and threads an agent starts join the group of the thread they came from. Off, they start ungrouped.`}
         />
         <MachineBetaSection
           title={gt`Fast worktree checkout`}
@@ -366,6 +374,7 @@ export function NewThreadSettingsSection() {
 type MachineBetaSetting =
   | "fastWorktreeCheckout"
   | "threadGroupsEnabled"
+  | "threadGroupsAutoJoin"
   | "backgroundCompactionEnabled"
   | "mcpGatewayEnabled";
 
@@ -374,12 +383,15 @@ function MachineBetaSection({
   title,
   icon,
   capability,
+  requires,
   setting,
   description,
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
   readonly capability?: "fastWorktreeCheckout" | "threadGroups";
+  /** Lists only machines where this setting is on. */
+  readonly requires?: MachineBetaSetting;
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {
@@ -390,7 +402,8 @@ function MachineBetaSection({
       environment.connection.phase === "connected" &&
       environment.serverConfig != null &&
       (capability === undefined ||
-        environment.serverConfig.environment.capabilities[capability] === true),
+        environment.serverConfig.environment.capabilities[capability] === true) &&
+      (requires === undefined || environment.serverConfig.settings[requires] === true),
   );
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
