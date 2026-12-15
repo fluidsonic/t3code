@@ -13342,5 +13342,8 @@
   "b6a3887f9f88accc": ["Mixte · connecté sur ", ["count"], " sur ", ["total"]],
   "48f84d1e9a268072": ["Mixte · connecté sur ", ["count"], " sur ", ["total"]],
   "e093287cf174e3bb": "Pas d'autorisation de le modifier",
-  "2b2a670d42a82cb0": "Désactivé"
+  "2b2a670d42a82cb0": "Désactivé",
+  "db5d0382aa7f6542": "Grouper automatiquement les nouveaux fils",
+  "7ac88c5ea3254674": "Les forks et les fils lancés par un agent rejoignent le groupe du fil d’origine. Désactivé, ils démarrent sans groupe.",
+  "9d3c54bd16d5f8e7": "bêta groupes de fils automatique rejoindre forks fils lancés par l’agent sans groupe"
 }

@@ -13243,5 +13243,8 @@
   "b6a3887f9f88accc": ["Misto · conectado em ", ["count"], " de ", ["total"]],
   "48f84d1e9a268072": ["Misto · conectado em ", ["count"], " de ", ["total"]],
   "e093287cf174e3bb": "Sem permissão para alterar",
-  "2b2a670d42a82cb0": "Desativado"
+  "2b2a670d42a82cb0": "Desativado",
+  "db5d0382aa7f6542": "Agrupar novas threads automaticamente",
+  "7ac88c5ea3254674": "Forks e threads iniciadas por um agente entram no grupo da thread de origem. Desativado, elas começam sem grupo.",
+  "9d3c54bd16d5f8e7": "beta grupos de threads automático entrar forks threads iniciadas pelo agente sem grupo"
 }

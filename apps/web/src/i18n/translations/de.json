@@ -13537,5 +13537,8 @@
   "b6a3887f9f88accc": ["Gemischt · verbunden auf ", ["count"], " von ", ["total"]],
   "48f84d1e9a268072": ["Gemischt · angemeldet auf ", ["count"], " von ", ["total"]],
   "e093287cf174e3bb": "Keine Berechtigung zum Ändern",
-  "2b2a670d42a82cb0": "Ausgeschaltet"
+  "2b2a670d42a82cb0": "Ausgeschaltet",
+  "db5d0382aa7f6542": "Neue Threads automatisch gruppieren",
+  "7ac88c5ea3254674": "Forks und vom Agenten gestartete Threads kommen in die Gruppe des Threads, aus dem sie stammen. Ist es aus, starten sie ohne Gruppe.",
+  "9d3c54bd16d5f8e7": "beta thread-gruppen automatisch auto beitreten forks vom agenten gestartete threads ohne gruppe"
 }
