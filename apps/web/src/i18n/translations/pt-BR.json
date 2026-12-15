@@ -13322,5 +13322,8 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Movida,", "other": [["count"], " movidas,"] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Removida,", "other": [["count"], " removidas,"] }]],
   "40bd74cc95beb06e": "Não foi possível remover a thread do capitão",
-  "5aabe752b834d77e": "Não foi possível mover a thread para o capitão"
+  "5aabe752b834d77e": "Não foi possível mover a thread para o capitão",
+  "db5d0382aa7f6542": "Agrupar novas threads automaticamente",
+  "7ac88c5ea3254674": "Forks e threads iniciadas por um agente entram no grupo da thread de origem. Desativado, elas começam sem grupo.",
+  "9d3c54bd16d5f8e7": "beta grupos de threads automático entrar forks threads iniciadas pelo agente sem grupo"
 }

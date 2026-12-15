@@ -8621,5 +8621,7 @@
   "57dc123a383c3d0f": [["count"], " en curso"],
   "2489aef3d8315cca": "Muestra su solicitud en el chat del capitán",
   "883a983b7d95bde8": "Dirige este hilo",
-  "62231e7cc643ba4d": "Iniciar un hilo normal"
+  "62231e7cc643ba4d": "Iniciar un hilo normal",
+  "db5d0382aa7f6542": "Agrupar hilos nuevos automáticamente",
+  "7ac88c5ea3254674": "Las bifurcaciones y los hilos que inicia un agente se unen al grupo del hilo del que salen. Si está desactivado, empiezan sin grupo."
 }

@@ -8135,5 +8135,7 @@
   "57dc123a383c3d0f": [["count"], " working"],
   "2489aef3d8315cca": "Shows its request in the captain's chat",
   "883a983b7d95bde8": "Runs this thread",
-  "62231e7cc643ba4d": "Start an ordinary thread"
+  "62231e7cc643ba4d": "Start an ordinary thread",
+  "db5d0382aa7f6542": "Group new threads automatically",
+  "7ac88c5ea3254674": "Forks and threads an agent starts join the group of the thread they came from. Off, they start ungrouped."
 }

@@ -13421,5 +13421,8 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Confié,", "other": [["count"], " confiés,"] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Retiré,", "other": [["count"], " retirés,"] }]],
   "40bd74cc95beb06e": "Impossible de retirer le fil au capitaine",
-  "5aabe752b834d77e": "Impossible de confier le fil au capitaine"
+  "5aabe752b834d77e": "Impossible de confier le fil au capitaine",
+  "db5d0382aa7f6542": "Grouper automatiquement les nouveaux fils",
+  "7ac88c5ea3254674": "Les forks et les fils lancés par un agent rejoignent le groupe du fil d’origine. Désactivé, ils démarrent sans groupe.",
+  "9d3c54bd16d5f8e7": "bêta groupes de fils automatique rejoindre forks fils lancés par l’agent sans groupe"
 }

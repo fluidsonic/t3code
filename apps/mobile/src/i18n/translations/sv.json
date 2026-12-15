@@ -8387,5 +8387,7 @@
   "57dc123a383c3d0f": [["count"], " arbetar"],
   "2489aef3d8315cca": "Visar dess begäran i kaptenens chatt",
   "883a983b7d95bde8": "Leder den här tråden",
-  "62231e7cc643ba4d": "Starta en vanlig tråd"
+  "62231e7cc643ba4d": "Starta en vanlig tråd",
+  "db5d0382aa7f6542": "Gruppera nya trådar automatiskt",
+  "7ac88c5ea3254674": "Förgreningar och trådar som en agent startar läggs i gruppen för tråden de kom från. När det är av startar de utan grupp."
 }

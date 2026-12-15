@@ -14246,5 +14246,8 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Przekazane,", "few": ["Przekazane ", ["count"], ","], "many": ["Przekazane ", ["count"], ","], "other": ["Przekazane ", ["count"], ","] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Zabrane,", "few": ["Zabrane ", ["count"], ","], "many": ["Zabrane ", ["count"], ","], "other": ["Zabrane ", ["count"], ","] }]],
   "40bd74cc95beb06e": "Nie udało się zabrać wątku kapitanowi",
-  "5aabe752b834d77e": "Nie udało się przekazać wątku kapitanowi"
+  "5aabe752b834d77e": "Nie udało się przekazać wątku kapitanowi",
+  "db5d0382aa7f6542": "Automatycznie grupuj nowe wątki",
+  "7ac88c5ea3254674": "Forki i wątki uruchomione przez agenta dołączają do grupy wątku, z którego pochodzą. Po wyłączeniu zaczynają bez grupy.",
+  "9d3c54bd16d5f8e7": "beta grupy wątków automatycznie dołączanie forki wątki uruchomione przez agenta bez grupy"
 }

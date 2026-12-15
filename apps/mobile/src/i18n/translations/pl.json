@@ -9274,5 +9274,7 @@
   "57dc123a383c3d0f": [["count"], " w toku"],
   "2489aef3d8315cca": "Pokazuje prośbę na czacie kapitana",
   "883a983b7d95bde8": "Prowadzi ten wątek",
-  "62231e7cc643ba4d": "Rozpocznij zwykły wątek"
+  "62231e7cc643ba4d": "Rozpocznij zwykły wątek",
+  "db5d0382aa7f6542": "Automatycznie grupuj nowe wątki",
+  "7ac88c5ea3254674": "Forki i wątki uruchomione przez agenta dołączają do grupy wątku, z którego pochodzą. Po wyłączeniu zaczynają bez grupy."
 }

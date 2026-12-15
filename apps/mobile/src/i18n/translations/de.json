@@ -8781,5 +8781,7 @@
   "57dc123a383c3d0f": [["count"], " in Arbeit"],
   "2489aef3d8315cca": "Zeigt die Anfrage im Chat des Captains",
   "883a983b7d95bde8": "Führt diesen Thread",
-  "62231e7cc643ba4d": "Normalen Thread starten"
+  "62231e7cc643ba4d": "Normalen Thread starten",
+  "db5d0382aa7f6542": "Neue Threads automatisch gruppieren",
+  "7ac88c5ea3254674": "Forks und vom Agenten gestartete Threads kommen in die Gruppe des Threads, aus dem sie stammen. Ist es aus, starten sie ohne Gruppe."
 }

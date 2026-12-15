@@ -8585,5 +8585,7 @@
   "57dc123a383c3d0f": [["count"], " em andamento"],
   "2489aef3d8315cca": "Mostra a solicitação no chat do capitão",
   "883a983b7d95bde8": "Conduz esta thread",
-  "62231e7cc643ba4d": "Iniciar uma thread comum"
+  "62231e7cc643ba4d": "Iniciar uma thread comum",
+  "db5d0382aa7f6542": "Agrupar novas threads automaticamente",
+  "7ac88c5ea3254674": "Forks e threads iniciadas por um agente entram no grupo da thread de origem. Desativado, elas começam sem grupo."
 }

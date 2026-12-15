@@ -604,6 +604,17 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "thread-groups-auto-join",
+    title: msg("Group new threads automatically"),
+    to: "/settings/labs",
+    scope: "environment-defaults",
+    // Shown inside the thread groups row only while it is on, so search lands on the parent.
+    targetId: "thread-groups",
+    searchTerms: [
+      msg("beta thread groups automatic auto join forks agent started threads ungrouped"),
+    ],
+  },
+  {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
     to: "/settings/general",
