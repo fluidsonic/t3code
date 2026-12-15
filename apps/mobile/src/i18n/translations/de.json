@@ -7615,8 +7615,6 @@
   "2cec26b48868bb17": "Erstellen",
   "24f4b84c739c460f": ["Gruppierung von ", ["name"], " aufheben?"],
   "3399ff8d8652ca56": "Die Threads bleiben in ihren aktuellen Listen.",
-  "9f93cd2411723c4a": "Halte einen Thread gedrückt. Wähle „Mehr“ → „Zu Gruppe hinzufügen“ oder bei gruppierten Threads „Mehr“ → „Gruppe“. Forks und vom Agenten gestartete Threads kommen automatisch dazu. Subagenten bleiben getrennt.",
-  "3842b7c563d94e76": "Halte einen Thread gedrückt. Wähle unter „Mehr“ (ggf. „Organisieren“) „Zu Gruppe hinzufügen“ oder „In Gruppe verschieben“. Forks und vom Agenten gestartete Threads kommen automatisch dazu. Subagenten bleiben getrennt.",
   "47cd1f3aafc890ef": [["count", "plural", { "one": [["shown"], " Thread"], "other": [["shown"], " Threads"] }]],
   "5ca008b1629ffacb": ["Pull Requests: ", ["count"]],
   "3e9a8eef15d24479": "Zeigt die Threads der Gruppe.",
@@ -8435,5 +8433,9 @@
   "bb1270b2126e33f3": ["Auf ", ["count"], " Umgebungen"],
   "7411bdeb7cecff5d": ["Alle anderen Clients auf ", ["environment"], " abmelden?"],
   "a3ba97233cdeb61c": ["Alle anderen Clients auf ", ["count"], " Umgebungen abmelden?"],
-  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."]
+  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."],
+  "15abdb0c5bc3187d": "Halte einen Thread gedrückt. Wähle „Mehr“ → „Zu Gruppe hinzufügen“ oder bei gruppierten Threads „Mehr“ → „Gruppe“. Subagenten bleiben getrennt.",
+  "b94f212282519c44": "Halte einen Thread gedrückt. Wähle unter „Mehr“ (ggf. „Organisieren“) „Zu Gruppe hinzufügen“ oder „In Gruppe verschieben“. Subagenten bleiben getrennt.",
+  "db5d0382aa7f6542": "Neue Threads automatisch gruppieren",
+  "7ac88c5ea3254674": "Forks und vom Agenten gestartete Threads kommen in die Gruppe des Threads, aus dem sie stammen. Ist es aus, starten sie ohne Gruppe."
 }
