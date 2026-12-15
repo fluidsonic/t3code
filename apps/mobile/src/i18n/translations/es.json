@@ -8562,5 +8562,7 @@
   "090873a9148d7a14": "Usa 48 caracteres o menos.",
   "e16b34af251301d1": "Otro tema ya tiene este nombre.",
   "b1735c6043d3add0": ["Introduce un color como ", ["example"], "."],
-  "3bc863e1b606f92e": "Pegar JSON"
+  "3bc863e1b606f92e": "Pegar JSON",
+  "db5d0382aa7f6542": "Agrupar hilos nuevos automáticamente",
+  "7ac88c5ea3254674": "Las bifurcaciones y los hilos que inicia un agente se unen al grupo del hilo del que salen. Si está desactivado, empiezan sin grupo."
 }

@@ -8080,7 +8080,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.sideChat !== true &&
       !sourceDeleted &&
       canShareGroup(sourceProjection.thread) &&
-      (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled;
+      (yield* serverSettings.getSettings.pipe(
+        Effect.map(
+          (settings) =>
+            settings.threadGroupsEnabled &&
+            (settings.threadGroupsAutoJoin || ("group" in command && command.group !== undefined)),
+        ),
+        Effect.orDie,
+      ));
     const sourceGroup = sourceProjection.thread.group ?? undefined;
     const madeGroup =
       groupsFork && sourceGroup === undefined ? newGroupFor(sourceProjection.thread) : undefined;
@@ -21499,12 +21506,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const launcherToGroupWith = Effect.fnUntraced(function* ({
     launchedFrom,
   }: Extract<OrchestrationV2Command, { readonly type: "thread.create" }>) {
-    if (
-      launchedFrom === undefined ||
-      launchedFrom.environmentId !== undefined ||
-      !(yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled
-    )
-      return undefined;
+    if (launchedFrom === undefined || launchedFrom.environmentId !== undefined) return undefined;
+    const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+    if (!settings.threadGroupsEnabled || !settings.threadGroupsAutoJoin) return undefined;
     const launcher = yield* findThread(launchedFrom.threadId);
     return launcher !== null && launcher.deletedAt === null && canShareGroup(launcher)
       ? launcher

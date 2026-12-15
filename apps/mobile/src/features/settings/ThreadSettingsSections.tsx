@@ -103,6 +103,14 @@ export function SettingsLabsRouteScreen() {
           description={gt`Group related threads together by long-pressing any thread.`}
         />
         <MachineBetaSection
+          title={gt`Group new threads automatically`}
+          icon="arrow.triangle.branch"
+          capability="threadGroups"
+          requires="threadGroupsEnabled"
+          setting="threadGroupsAutoJoin"
+          description={gt`Forks and threads an agent starts join the group of the thread they came from. Off, they start ungrouped.`}
+        />
+        <MachineBetaSection
           title={gt`Delete old tool calls`}
           icon="trash"
           capability="deleteOldToolCalls"
@@ -381,6 +389,7 @@ export function NewThreadSettingsSection() {
 type MachineBetaSetting =
   | "deleteOldToolCalls"
   | "threadGroupsEnabled"
+  | "threadGroupsAutoJoin"
   | "backgroundCompactionEnabled";
 
 /** One switch per connected machine that offers the beta, since each machine's own setting decides. */
@@ -388,12 +397,15 @@ function MachineBetaSection({
   title,
   icon,
   capability,
+  requires,
   setting,
   description,
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
   readonly capability?: "deleteOldToolCalls" | "threadGroups";
+  /** Lists only machines where this setting is on. */
+  readonly requires?: MachineBetaSetting;
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {
@@ -404,7 +416,8 @@ function MachineBetaSection({
       environment.connection.phase === "connected" &&
       environment.serverConfig != null &&
       (capability === undefined ||
-        environment.serverConfig.environment.capabilities[capability] === true),
+        environment.serverConfig.environment.capabilities[capability] === true) &&
+      (requires === undefined || environment.serverConfig.settings[requires] === true),
   );
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {

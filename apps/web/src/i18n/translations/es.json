@@ -13277,5 +13277,8 @@
   "b6a3887f9f88accc": ["Mixto · conectado en ", ["count"], " de ", ["total"]],
   "48f84d1e9a268072": ["Mixto · sesión iniciada en ", ["count"], " de ", ["total"]],
   "e093287cf174e3bb": "Sin permiso para cambiarlo",
-  "2b2a670d42a82cb0": "Desactivado"
+  "2b2a670d42a82cb0": "Desactivado",
+  "db5d0382aa7f6542": "Agrupar hilos nuevos automáticamente",
+  "7ac88c5ea3254674": "Las bifurcaciones y los hilos que inicia un agente se unen al grupo del hilo del que salen. Si está desactivado, empiezan sin grupo.",
+  "9d3c54bd16d5f8e7": "beta grupos de hilos automático unir bifurcaciones hilos iniciados por el agente sin grupo"
 }

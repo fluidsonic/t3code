@@ -8328,5 +8328,7 @@
   "090873a9148d7a14": "Använd högst 48 tecken.",
   "e16b34af251301d1": "Ett annat tema har redan det namnet.",
   "b1735c6043d3add0": ["Ange en färg, till exempel ", ["example"], "."],
-  "3bc863e1b606f92e": "Klistra in JSON"
+  "3bc863e1b606f92e": "Klistra in JSON",
+  "db5d0382aa7f6542": "Gruppera nya trådar automatiskt",
+  "7ac88c5ea3254674": "Förgreningar och trådar som en agent startar läggs i gruppen för tråden de kom från. När det är av startar de utan grupp."
 }
