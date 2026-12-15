@@ -55,6 +55,8 @@ On web and desktop, drag a thread in **Active** to change its position. When a t
 
 Enable **Settings → Labs → Thread groups** for each machine. The setting belongs to the machine, so web, desktop, and mobile all follow it. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.
 
+To keep forks and threads an agent starts ungrouped by default, turn off **Group new threads automatically** under **Thread groups**. You can still add them to a group yourself.
+
 **Add to group** and **Move to group** hide a group once all its threads are settled. Reopen a thread to list the group again. Typing a listed group's name joins it. Typing a settled group's name creates a separate group.
 
 - **Add threads** (web/desktop): Open a thread's sidebar menu and choose **Add to group…**. When the menu has more organize actions, it is under **Organize**. In the dialog, pick a group, or type a name and click **Create group**. **Remove from group** takes a thread out.
