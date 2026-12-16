@@ -1,6 +1,7 @@
 import { pasteTextToFocusComposer, shouldRedirectInputToComposer } from "./composerFocusRedirect";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { useEffect, useRef } from "react";
+import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { isMacPlatform } from "../../lib/utils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { getTerminalFocusOwner } from "../../lib/terminalFocus";
@@ -29,6 +30,12 @@ export function usePasteToFocusComposer(
         pasteAsTextShortcutUntilRef.current = Date.now() + 1_000;
       }
     };
+    const armPasteAsText = () => {
+      pasteAsTextShortcutUntilRef.current = Date.now() + 1_000;
+    };
+    const clearPasteAsText = () => {
+      pasteAsTextShortcutUntilRef.current = 0;
+    };
     const handler = (event: ClipboardEvent) => {
       if (isCommandPaletteOpen(view) || isInSideChatPane(event.target)) return;
       if (getTerminalFocusOwner(view.document) !== null) return;
@@ -43,9 +50,13 @@ export function usePasteToFocusComposer(
         event.stopPropagation();
       }
     };
+    view.addEventListener(DESKTOP_PASTE_AS_TEXT_EVENT, armPasteAsText);
+    view.addEventListener("blur", clearPasteAsText);
     view.addEventListener("keydown", keyHandler, true);
     view.addEventListener("paste", handler, true);
     return () => {
+      view.removeEventListener(DESKTOP_PASTE_AS_TEXT_EVENT, armPasteAsText);
+      view.removeEventListener("blur", clearPasteAsText);
       view.removeEventListener("keydown", keyHandler, true);
       view.removeEventListener("paste", handler, true);
     };
