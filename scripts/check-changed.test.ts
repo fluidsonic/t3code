@@ -304,6 +304,8 @@ it.each(["exec"])("reports a failing %s step with its output", (step) => {
     "install",
     "--lockfile-only",
     "--ignore-scripts",
+    "--",
+    "--config.strict-peer-dependencies=false",
   ]);
   expect(install?.cwd).not.toBe(project.root);
   expect(result.stdout + result.stderr).toContain(`fixture stdout: ${step}`);
