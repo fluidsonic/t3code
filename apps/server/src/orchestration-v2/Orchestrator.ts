@@ -7048,11 +7048,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // source's, and an ungrouped source joins a new one with it. A side chat does neither. A
     // source listed under another thread may have a stale group, so its fork takes only one it
     // asks for. The source's lock is held here.
-    const groupsFork =
-      command.sideChat !== true &&
-      (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled;
+    const { threadGroupsEnabled, threadGroupsAutoJoin } = yield* serverSettings.getSettings.pipe(
+      Effect.orDie,
+    );
+    const groupsFork = command.sideChat !== true && threadGroupsEnabled;
     const followsSource =
-      groupsFork && command.group === undefined && canShareGroup(sourceProjection.thread);
+      groupsFork &&
+      threadGroupsAutoJoin &&
+      command.group === undefined &&
+      canShareGroup(sourceProjection.thread);
     const sourceGroup = sourceProjection.thread.group ?? undefined;
     const madeGroup =
       followsSource && sourceGroup === undefined ? newGroupFor(sourceProjection.thread) : undefined;
