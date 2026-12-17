@@ -18,10 +18,13 @@ import {
   createEnvironmentRpcCommand,
   environmentConnectionAtom,
   provideAtomRuntime,
+  withRpcPermissionGuard,
 } from "./runtime.ts";
 import { waitForTitleRegenerationOutcome } from "./threadTitleRegeneration.ts";
 import {
   type InterruptThreadTurnInput,
+  type EditQueuedRunInput,
+  type StartThreadTurnInput,
   type UpdateThreadMetadataInput,
   archiveThread,
   closeGuestShare,
@@ -49,6 +52,7 @@ import {
   setThreadRuntimeMode,
   setThreadGroup,
   setThreadToolOverrides,
+  stopUserShellCommand,
   pinThread,
   reorderPinnedThread,
   reorderActiveThread,
@@ -124,16 +128,25 @@ export function createThreadEnvironmentAtoms<R, E>(
     | R;
   function threadCommand<Input extends { readonly threadId: ThreadId }, A, CE>(
     name: string,
-    execute: (input: Input) => Effect.Effect<A, CE, CommandServices>,
+    execute: (
+      input: Input,
+      registry: AtomRegistry.AtomRegistry,
+    ) => Effect.Effect<A, CE, CommandServices>,
   ): AtomCommand<Target<Input>, A, CE | E | EnvironmentNotRegisteredError>;
   function threadCommand<Input, A, CE>(
     name: string,
-    execute: (input: Input) => Effect.Effect<A, CE, CommandServices>,
+    execute: (
+      input: Input,
+      registry: AtomRegistry.AtomRegistry,
+    ) => Effect.Effect<A, CE, CommandServices>,
     threadOf: (input: Input) => ThreadId,
   ): AtomCommand<Target<Input>, A, CE | E | EnvironmentNotRegisteredError>;
   function threadCommand<Input, A, CE>(
     name: string,
-    execute: (input: Input) => Effect.Effect<A, CE, CommandServices>,
+    execute: (
+      input: Input,
+      registry: AtomRegistry.AtomRegistry,
+    ) => Effect.Effect<A, CE, CommandServices>,
     threadOf: (input: Input) => ThreadId = (input) => (input as { threadId: ThreadId }).threadId,
   ) {
     return inThreadOrder(
@@ -278,8 +291,11 @@ export function createThreadEnvironmentAtoms<R, E>(
     setRuntimeMode: threadCommand("set-runtime-mode", setThreadRuntimeMode),
     setInteractionMode: threadCommand("set-interaction-mode", setThreadInteractionMode),
     setToolOverrides: threadCommand("set-tool-overrides", setThreadToolOverrides),
-    startTurn: threadCommand("start-turn", startThreadTurn),
+    startTurn: threadCommand("start-turn", (input: StartThreadTurnInput, registry) =>
+      startThreadTurn(input).pipe(withRpcPermissionGuard(runtime, registry)),
+    ),
     interruptTurn: threadCommand("interrupt-turn", interruptTurn),
+    stopUserShellCommand: threadCommand("stop-user-shell-command", stopUserShellCommand),
     respondToApproval: threadCommand("respond-to-approval", respondToThreadApproval),
     respondToUserInput: threadCommand("respond-to-user-input", respondToThreadUserInput),
     dismissUserInput: threadCommand("dismiss-user-input", dismissThreadUserInput),
@@ -305,7 +321,9 @@ export function createThreadEnvironmentAtoms<R, E>(
       "retry-workspace-preparation",
       retryWorkspacePreparation,
     ),
-    editQueuedRun: threadCommand("edit-queued-run", editQueuedRun),
+    editQueuedRun: threadCommand("edit-queued-run", (input: EditQueuedRunInput, registry) =>
+      editQueuedRun(input).pipe(withRpcPermissionGuard(runtime, registry)),
+    ),
     loadEarlierHistory: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:load-earlier-history",
       execute: loadEarlierHistory,
