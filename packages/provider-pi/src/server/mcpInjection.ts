@@ -5,6 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 
 import {
   isCaptainSession,
+  withThreadStateDirectory,
   type McpProviderSessionConfig,
 } from "@t3tools/provider-core/server/mcpSession";
 import {
@@ -301,7 +302,9 @@ export function buildPiRpcLaunch(input: {
   ) {
     args.push("--extension", input.extensionPath);
   }
-  const environment = { ...input.environment };
+  const environment = {
+    ...withThreadStateDirectory(input.environment, input.mcpSession?.threadStateDirectory),
+  };
   // MCP credentials belong to this T3 session; discard inherited server/parent credentials.
   delete environment[T3_MCP_URL_ENV];
   delete environment[T3_MCP_BEARER_ENV];
