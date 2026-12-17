@@ -114,6 +114,7 @@ import * as DeviceService from "../device/DeviceService.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
+import * as ThreadStateDirectories from "./ThreadStateDirectories.ts";
 import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -530,6 +531,7 @@ const layerProjectDeletionTest = Layer.mergeAll(
       Layer.provide(layerTerminalManagerTest),
     ),
   ),
+  Layer.provideMerge(ThreadStateDirectories.layer),
   Layer.provideMerge(
     Layer.effect(
       DeviceService.DeviceService,
@@ -568,6 +570,93 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
         yield* fileSystem.writeFileString(`${filePath}.txt`, "orphaned extraction");
         yield* cleanup.cleanupAttachments([attachmentId]);
         assert.isFalse(yield* fileSystem.exists(`${filePath}.txt`));
+      }),
+  );
+
+  it.effect(
+    "a thread's tool state is deleted once the thread ends, also after a missed cleanup",
+    () =>
+      Effect.gen(function* () {
+        const projects = yield* ProjectService.ProjectService;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const directories = yield* ThreadStateDirectories.ThreadStateDirectories;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const projectId = ProjectId.make("thread-state-project");
+        yield* projects.create({
+          commandId: CommandId.make("thread-state-create-project"),
+          projectId,
+          title: "Thread state",
+          workspaceRoot: "/work/thread-state",
+        });
+        const signIn = Effect.fnUntraced(function* (threadId: ThreadId) {
+          const directory = yield* directories.ensure(threadId);
+          yield* fileSystem.makeDirectory(path.join(directory, "browser"), { recursive: true });
+          yield* fileSystem.writeFileString(path.join(directory, "browser", "Cookies"), "session");
+          return directory;
+        });
+        const command = (name: string, threadId: ThreadId) => ({
+          commandId: CommandId.make(`thread-state:${name}:${threadId}`),
+          threadId,
+        });
+        const moved = {
+          handoffId: "thread-state-move",
+          environmentId: EnvironmentId.make("thread-state-elsewhere"),
+          label: "Elsewhere",
+        };
+        const end = {
+          active: () => Effect.void,
+          settled: (id: ThreadId) =>
+            orchestrator.dispatch({ type: "thread.settle", ...command("settle", id) }),
+          archived: (id: ThreadId) =>
+            orchestrator.dispatch({ type: "thread.archive", ...command("archive", id) }),
+          deleted: (id: ThreadId) =>
+            orchestrator.dispatch({ type: "thread.delete", ...command("delete", id) }),
+          moved: (id: ThreadId) =>
+            orchestrator
+              .dispatch({
+                type: "thread.handoff.update",
+                ...command("depart", id),
+                expected: null,
+                handoff: { state: "departing", ...moved },
+              })
+              .pipe(
+                Effect.andThen(
+                  orchestrator.dispatch({
+                    type: "thread.handoff.update",
+                    ...command("departed", id),
+                    expected: "departing",
+                    handoff: { state: "departed", ...moved, threadId: ThreadId.make("there") },
+                  }),
+                ),
+              ),
+        };
+        for (const [name, finish] of Object.entries(end)) {
+          // Launched threads have separators in their ids.
+          const threadId = ThreadId.make(`thread-state:../${name}`);
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            ...command("create", threadId),
+            createdBy: "user",
+            creationSource: "web",
+            projectId,
+            title: name,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+          });
+          const directory = yield* signIn(threadId);
+          assert.equal((yield* fileSystem.stat(directory)).mode & 0o777, 0o700);
+          yield* finish(threadId);
+          yield* worker.drain();
+          assert.equal(yield* fileSystem.exists(directory), name === "active", name);
+          yield* signIn(threadId);
+        }
+        yield* ThreadStateDirectories.sweep();
+        assert.deepEqual(yield* directories.list, [ThreadId.make("thread-state:../active")]);
       }),
   );
 
