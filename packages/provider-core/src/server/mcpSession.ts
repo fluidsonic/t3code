@@ -67,6 +67,8 @@ export interface McpProviderSessionConfig {
   readonly browserToolsAvailable: boolean;
   readonly capabilities?: ReadonlySet<string>;
   readonly agentDeviceEnvironment?: Readonly<Record<string, string>>;
+  /** The thread's private folder for tool state; deleted when the thread ends. */
+  readonly threadStateDirectory?: string;
   /** True while a delegated task this thread started will wake it with its result. */
   readonly hasPendingWake?: Effect.Effect<boolean>;
   /** The user's servers and skill switches; absent means none. */
@@ -79,6 +81,42 @@ export interface McpProviderSessionConfig {
    * Only then should Settings offer sign-in for a failed startup.
    */
   readonly gatewaySignInRequired?: (server: string) => Effect.Effect<boolean>;
+}
+
+export const THREAD_STATE_DIR_ENV = "T3CODE_THREAD_STATE_DIR";
+const THREAD_STATE_DIR_REFERENCE = `\${${THREAD_STATE_DIR_ENV}}`;
+
+/** The variables whose value names the thread's state folder, with its path filled in. */
+export function threadStateVariables(
+  environment: NodeJS.ProcessEnv,
+  directory: string,
+): Record<string, string> {
+  return Object.fromEntries([
+    [THREAD_STATE_DIR_ENV, directory],
+    ...Object.entries(environment).flatMap(([name, value]) =>
+      name !== THREAD_STATE_DIR_ENV && value?.includes(THREAD_STATE_DIR_REFERENCE)
+        ? [[name, value.replaceAll(THREAD_STATE_DIR_REFERENCE, () => directory)]]
+        : [],
+    ),
+  ]);
+}
+
+/**
+ * The environment with `${T3CODE_THREAD_STATE_DIR}` filled in. Without a folder, variables naming
+ * it are left out: a tool would take the reference for a path and share it between threads.
+ */
+export function withThreadStateDirectory(
+  environment: NodeJS.ProcessEnv,
+  directory: string | undefined,
+): NodeJS.ProcessEnv {
+  if (directory !== undefined)
+    return { ...environment, ...threadStateVariables(environment, directory) };
+  return Object.fromEntries(
+    Object.entries(environment).filter(
+      ([name, value]) =>
+        name !== THREAD_STATE_DIR_ENV && !value?.includes(THREAD_STATE_DIR_REFERENCE),
+    ),
+  );
 }
 
 export function withAgentDeviceEnvironment(

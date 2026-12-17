@@ -1739,6 +1739,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer secret-codex-token",
         browserToolsAvailable: true,
+        threadStateDirectory: "/state/codex",
         tools: {
           servers: [
             {
@@ -1813,15 +1814,25 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       assert.equal(config[T3_THREAD_ENV_KEY], `thread-${scenario}`);
       assert.equal(config["mcp_servers.envprobe.env.T3CODE_THREAD_ID"], `thread-${scenario}`);
       assert.equal(config["mcp_servers.envprobe.env.T3CODE_MCP_SERVER"], "1");
+      assert.equal(config["mcp_servers.envprobe.env.T3CODE_THREAD_STATE_DIR"], "/state/codex");
       assert.deepEqual(config["mcp_servers.shared"], {
         command: "node",
         args: ["shared.js"],
-        env: { SOURCE: "pilot", T3CODE_THREAD_ID: `thread-${scenario}`, T3CODE_MCP_SERVER: "1" },
+        env: {
+          SOURCE: "pilot",
+          T3CODE_THREAD_STATE_DIR: "/state/codex",
+          T3CODE_THREAD_ID: `thread-${scenario}`,
+          T3CODE_MCP_SERVER: "1",
+        },
       });
       assert.deepEqual(config["mcp_servers.managed"], {
         command: "node",
         args: [],
-        env: { T3CODE_THREAD_ID: `thread-${scenario}`, T3CODE_MCP_SERVER: "1" },
+        env: {
+          T3CODE_THREAD_STATE_DIR: "/state/codex",
+          T3CODE_THREAD_ID: `thread-${scenario}`,
+          T3CODE_MCP_SERVER: "1",
+        },
       });
       assert.deepEqual(config["mcp_servers.switched"], {
         url: "https://example.com/mcp",
