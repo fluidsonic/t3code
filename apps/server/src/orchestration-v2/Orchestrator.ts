@@ -7044,17 +7044,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "fork",
       }),
     );
-    // A fork the user sees as its own thread stays with its source's group, and an ungrouped
-    // source joins a new one with it. A side chat does not, nor does a fork of a thread listed
-    // under another, whose group may be stale. The source's lock is held here.
+    // A fork the user sees as its own thread joins the group it asks for, or stays with its
+    // source's, and an ungrouped source joins a new one with it. A side chat does neither. A
+    // source listed under another thread may have a stale group, so its fork takes only one it
+    // asks for. The source's lock is held here.
     const groupsFork =
       command.sideChat !== true &&
-      canShareGroup(sourceProjection.thread) &&
       (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled;
+    const followsSource =
+      groupsFork && command.group === undefined && canShareGroup(sourceProjection.thread);
     const sourceGroup = sourceProjection.thread.group ?? undefined;
     const madeGroup =
-      groupsFork && sourceGroup === undefined ? newGroupFor(sourceProjection.thread) : undefined;
-    const group = groupsFork ? (sourceGroup ?? madeGroup) : undefined;
+      followsSource && sourceGroup === undefined ? newGroupFor(sourceProjection.thread) : undefined;
+    const inheritedGroup = followsSource ? (sourceGroup ?? madeGroup) : undefined;
+    const group = groupsFork ? (command.group ?? inheritedGroup) : undefined;
     const { targetThread, transfer } = yield* threadForkService
       .plan({
         sourceProjection,
