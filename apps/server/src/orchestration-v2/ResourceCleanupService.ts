@@ -16,11 +16,19 @@ import * as DeviceService from "../device/DeviceService.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
+import * as ThreadStateDirectories from "./ThreadStateDirectories.ts";
 
 export class ResourceCleanupError extends Schema.TaggedError<ResourceCleanupError>()(
   "ResourceCleanupError",
   {
-    operation: Schema.Literals(["terminal", "preview", "device", "attachment", "scheduled-tasks"]),
+    operation: Schema.Literals([
+      "terminal",
+      "preview",
+      "device",
+      "attachment",
+      "scheduled-tasks",
+      "thread-state",
+    ]),
     threadId: Schema.optional(Schema.String),
     attachmentId: Schema.optional(Schema.String),
     cause: Schema.Defect(),
@@ -36,6 +44,8 @@ export class ResourceCleanupService extends Context.Reference<{
   readonly cleanupAttachments: (
     attachmentIds: ReadonlyArray<string>,
   ) => Effect.Effect<void, ResourceCleanupError>;
+  readonly hasThreadState: (threadId: ThreadId) => Effect.Effect<boolean, ResourceCleanupError>;
+  readonly cleanupThreadState: (threadId: ThreadId) => Effect.Effect<void, ResourceCleanupError>;
 }>("t3/orchestration-v2/ResourceCleanupService", {
   defaultValue: () => ({
     cleanupScheduledTasks: () => Effect.void,
@@ -43,6 +53,8 @@ export class ResourceCleanupService extends Context.Reference<{
     cleanupPreviews: () => Effect.void,
     cleanupDevices: () => Effect.void,
     cleanupAttachments: () => Effect.void,
+    hasThreadState: () => Effect.succeed(false),
+    cleanupThreadState: () => Effect.void,
   }),
 }) {}
 
@@ -55,7 +67,20 @@ export const layer = Layer.effect(
     const fileSystem = yield* FileSystem.FileSystem;
     const config = yield* ServerConfig.ServerConfig;
     const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+    const threadState = yield* ThreadStateDirectories.ThreadStateDirectories;
+    const threadStateError = (threadId: ThreadId) => (cause: unknown) =>
+      new ResourceCleanupError({ operation: "thread-state", threadId, cause });
     return {
+      hasThreadState: Effect.fn("ResourceCleanupService.hasThreadState")(function (
+        threadId: ThreadId,
+      ) {
+        return threadState.hasContent(threadId).pipe(Effect.mapError(threadStateError(threadId)));
+      }),
+      cleanupThreadState: Effect.fn("ResourceCleanupService.cleanupThreadState")(function (
+        threadId: ThreadId,
+      ) {
+        return threadState.remove(threadId).pipe(Effect.mapError(threadStateError(threadId)));
+      }),
       cleanupScheduledTasks: Effect.fn("ResourceCleanupService.cleanupScheduledTasks")(function (
         threadId: ThreadId,
       ) {

@@ -917,6 +917,19 @@ function hasTitleSetBeforeFirstMessage(
   );
 }
 
+/** Runs after the detaches queued before it, so the tools using the folder have stopped. */
+function threadStateCleanup(command: {
+  readonly commandId: CommandId;
+  readonly threadId: ThreadId;
+}): PendingOrchestrationEffectV2 {
+  return {
+    id: `effect:${command.commandId}:thread-state.cleanup`,
+    commandId: command.commandId,
+    threadId: command.threadId,
+    request: { type: "thread-state.cleanup" },
+  };
+}
+
 function delegatedTasksStopEffect(command: {
   readonly commandId: CommandId;
   readonly threadId: ThreadId;
@@ -6981,6 +6994,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         } satisfies PendingOrchestrationEffectV2,
       ]);
     }
+    if (command.type === "thread.archive" || command.type === "thread.settle") {
+      yield* Ref.update(effects, (existing) => [...existing, threadStateCleanup(command)]);
+    }
   });
 
   const dispatchProviderSessionDetach = Effect.fn("orchestrationV2.dispatch.providerSessionDetach")(
@@ -12059,6 +12075,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     function* (
       command: Extract<OrchestrationV2InternalCommand, { readonly type: "thread.handoff.update" }>,
       events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+      effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
     ) {
       const projection = yield* projectionStore
         .getThreadRecords(command.threadId, ["runs"])
@@ -12187,6 +12204,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           updatedAt: now,
         },
       });
+      // Tool state stays on this machine, and the copy left here takes no more turns.
+      if (next === "departed") {
+        yield* Ref.update(effects, (existing) => [...existing, threadStateCleanup(command)]);
+      }
     },
   );
 
@@ -19185,7 +19206,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchRemoteDelegatedTaskRequest(command, events);
         break;
       case "thread.handoff.update":
-        yield* dispatchThreadHandoffUpdate(command, events);
+        yield* dispatchThreadHandoffUpdate(command, events, effects);
         break;
       case "thread.link-origin.adopt":
         yield* dispatchThreadLinkOriginAdopt(command, events);
