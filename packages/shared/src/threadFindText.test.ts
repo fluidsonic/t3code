@@ -68,12 +68,25 @@ it("tells apart same-named files cited in a footnote's continuation paragraph", 
   ]);
 });
 
+it("keeps single line breaks in streaming and final assistant prose", () => {
+  for (const streaming of [true, false]) {
+    expect(
+      searchableMessageSegments({
+        role: "assistant",
+        text: "Stay healthy 🌱\nMarc",
+        streaming,
+      })?.map((segment) => segment.trim()),
+    ).toEqual(["Stay healthy 🌱", "Marc"]);
+  }
+});
+
 it("searches displayed prose and file-chip labels without hidden paths", () => {
   expect(
     assistantSegments("[important description](/tmp/actual.ts). `/tmp/inline-example.ts:42`"),
   ).toEqual(["important description. inline-example.ts · L42"]);
   expect(assistantSegments("[important\ndescription](/tmp/actual.ts)")).toEqual([
-    "important description",
+    "important",
+    " description",
   ]);
   expect(
     assistantSegments(
@@ -273,14 +286,6 @@ it.each([
   ]);
 });
 
-it("joins soft line breaks when an insight appears only inside a code block", () => {
-  const text = "```text\n`★ Insight ─────`\n```\n\nWrapped\nprose.";
-  expect(searchableMessageSegments({ role: "assistant", text, streaming: false })).toEqual([
-    "`★ Insight ─────`\n",
-    "Wrapped prose.",
-  ]);
-});
-
 it("matches plain-text paragraph and line-break splitting across user and assistant messages", () => {
   expect(searchableMessageSegments({ role: "user", text: "", streaming: false })).toEqual([]);
   expect(
@@ -296,7 +301,7 @@ it("matches plain-text paragraph and line-break splitting across user and assist
       text: "First line\nSecond line\n\nNext paragraph.",
       streaming: false,
     }),
-  ).toEqual(["First line Second line", "Next paragraph."]);
+  ).toEqual(["First line", " Second line", "Next paragraph."]);
   expect(
     searchableMessageSegments(
       {
@@ -335,4 +340,9 @@ it("keeps inline and prose drive paths as written on a host that cannot open the
   expect(searchableMessageSegments(message, "/work", [], undefined, true)).toEqual([
     "Open app.ts · C:/work · L42, a.md and app.ts · work/src.",
   ]);
+});
+
+it("keeps carriage-return soft line breaks outside code blocks", () => {
+  expect(assistantSegments("First\rsecond")).toEqual(["First", " second"]);
+  expect(assistantSegments("```text\nFirst\rsecond\n```")).toEqual(["First\rsecond\n"]);
 });
