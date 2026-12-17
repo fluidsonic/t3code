@@ -14,6 +14,7 @@ import { serverEnvironment } from "../../state/server";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import type { TurnItemSource } from "./timelineRowContext";
+import { Spinner } from "../ui/spinner";
 
 const FOLLOW_SLACK_PX = 8;
 
@@ -40,8 +41,11 @@ export function CommandOutputPanel(props: {
   readonly threadId: ThreadId;
   readonly itemId: TurnItemId;
   readonly resizable?: "compact" | "full";
+  /** A person's `! cmd`: a spinner while loading, and the same 20-line cap as its bubble. */
+  readonly variant?: "default" | "shell";
   readonly source?: TurnItemSource["commandOutput"] | undefined;
 }) {
+  const shell = props.variant === "shell";
   const input = { threadId: props.threadId, itemId: props.itemId };
   const { data, error } = useEnvironmentQuery<CommandOutputView, unknown>(
     props.source
@@ -52,6 +56,7 @@ export function CommandOutputPanel(props: {
   const scrollRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
   const text = data?.output.text ?? "";
+  const gt = useGT();
   const { resolvedTheme } = useTheme();
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pins the output scroller's scrollTop to the bottom after each commit while the user follows
@@ -71,7 +76,9 @@ export function CommandOutputPanel(props: {
       );
     }
     if (data === null) {
-      return (
+      return shell ? (
+        <Spinner size="sm" tone="muted" aria-label={gt`Loading output`} />
+      ) : (
         <div className="text-muted-foreground italic">
           <T>Loading output…</T>
         </div>
@@ -83,8 +90,6 @@ export function CommandOutputPanel(props: {
       </div>
     );
   }
-  // Parse after all hooks to preserve the text/theme compiler cache.
-  const spans = terminalOutputSpans(text, TERMINAL_PALETTES[resolvedTheme]);
   return (
     <>
       <div
@@ -96,7 +101,11 @@ export function CommandOutputPanel(props: {
         }}
         className={cn(
           "overflow-auto text-muted-foreground",
-          props.resizable === "compact" ? "max-h-16 whitespace-pre" : "max-h-80",
+          shell
+            ? "max-h-[20lh]"
+            : props.resizable === "compact"
+              ? "max-h-16 whitespace-pre"
+              : "max-h-80",
           height !== undefined && "max-h-[60dvh]",
         )}
         style={{ height }}
@@ -106,17 +115,7 @@ export function CommandOutputPanel(props: {
             <T>Earlier output not shown</T>
           </div>
         ) : null}
-        {spans.map((span, index) =>
-          span.style === null ? (
-            span.text
-          ) : (
-            // Spans never reorder and are rebuilt on each update.
-            // oxlint-disable-next-line react/no-array-index-key
-            <span key={index} style={span.style}>
-              {span.text}
-            </span>
-          ),
-        )}
+        <TerminalOutputSpans text={text} theme={resolvedTheme} />
       </div>
       {props.resizable ? <OutputResizeHandle output={scrollRef} onResize={setHeight} /> : null}
     </>
@@ -203,6 +202,34 @@ function OutputResizeHandle({
         aria-hidden
         className="h-0.5 w-8 rounded-full bg-muted-foreground/35 group-hover:bg-muted-foreground group-focus-visible:bg-primary group-active:bg-primary"
       />
+    </div>
+  );
+}
+
+function TerminalOutputSpans(props: {
+  readonly text: string;
+  readonly theme: keyof typeof TERMINAL_PALETTES;
+}) {
+  const spans = terminalOutputSpans(props.text, TERMINAL_PALETTES[props.theme]);
+  return spans.map((span, index) =>
+    span.style === null ? (
+      span.text
+    ) : (
+      // Spans never reorder and are rebuilt on each update.
+      // oxlint-disable-next-line react/no-array-index-key
+      <span key={index} style={span.style}>
+        {span.text}
+      </span>
+    ),
+  );
+}
+
+/** A `! cmd`'s output the client already holds, colored like the live panel. */
+export function CommandOutputText(props: { readonly text: string }) {
+  const { resolvedTheme } = useTheme();
+  return (
+    <div className="max-h-[20lh] overflow-auto text-muted-foreground">
+      <TerminalOutputSpans text={props.text} theme={resolvedTheme} />
     </div>
   );
 }
