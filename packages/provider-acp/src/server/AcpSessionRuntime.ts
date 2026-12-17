@@ -22,6 +22,10 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpProtocol from "effect-acp/protocol";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
+  THREAD_STATE_DIR_ENV,
+  withThreadStateDirectory,
+} from "@t3tools/provider-core/server/mcpSession";
+import {
   trackAgentProcess,
   AgentScope,
   AgentScopeThreadId,
@@ -590,8 +594,16 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       ),
     );
 
+  // The thread's state folder reaches its agent; a shared process gets it per session instead.
+  const spawn =
+    options.spawn.env === undefined
+      ? options.spawn
+      : {
+          ...options.spawn,
+          env: withThreadStateDirectory(options.spawn.env, options.spawn.env[THREAD_STATE_DIR_ENV]),
+        };
   const { child, beginTeardown } = yield* (
-    options.connect ?? spawnAcpAgent(options.spawn, { threadId: yield* AgentScopeThreadId })
+    options.connect ?? spawnAcpAgent(spawn, { threadId: yield* AgentScopeThreadId })
   ).pipe(Effect.provideService(Scope.Scope, runtimeScope));
   yield* child.stderr.pipe(
     Stream.decodeText(),
