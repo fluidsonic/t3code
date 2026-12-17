@@ -70,6 +70,39 @@ With **Settings → Labs → MCP gateway** on, T3 Code signs in to such servers 
 that gets your servers reaches them through T3 Code, which keeps the sign-in out of the agent's
 config. With it off, only Claude and Codex use `oauth`; other agents connect without it.
 
+### Keep a sign-in for one thread
+
+Each thread has a private folder for what its tools store. Its path is in
+`${T3CODE_THREAD_STATE_DIR}`. Point a tool at it to keep data, such as a browser profile with its
+sign-ins, while the thread is open:
+
+```json
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--user-data-dir", "${T3CODE_THREAD_STATE_DIR}/browser"]
+    }
+  }
+}
+```
+
+For a server that comes from an agent's own config or a plugin, use the variable in the provider's
+**Environment variables** in Settings → Providers instead, for example
+`PLAYWRIGHT_MCP_USER_DATA_DIR` set to `${T3CODE_THREAD_STATE_DIR}/browser`. This works for Claude,
+Codex, Pi, Muse Code and the ACP agents, but not for Cursor or OpenCode.
+
+T3 Code deletes the folder when the thread is settled (also automatically), archived, deleted or
+moved to another machine. Reopening the thread starts with an empty folder, and so does the moved
+thread. Subagents that run inside the thread share its folder; delegated tasks and forks get their
+own. Deleting the folder doesn't sign you out on the website.
+
+A browser can take about half a minute to save a new sign-in, and sites that only sign you in until
+the browser closes ask again after the agent session restarts.
+
+Other agents you run on the same machine can read these files. For sensitive accounts, use a login
+with limited access.
+
 Set `"enabled": false` on a server to switch it off without removing it. The names `t3-code` and
 `t3-code-direct` are taken by T3 Code's own servers.
 
