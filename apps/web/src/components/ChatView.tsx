@@ -437,6 +437,7 @@ import {
   resolveSendEnvMode,
   startNewThreadForProject,
   codexArtifactTemplatePromptToAppend,
+  isFocusTakingPressTarget,
   shouldRefocusComposerOnWindowFocus,
   hasCompactableConversation,
 } from "./ChatView.logic";
@@ -2675,6 +2676,17 @@ export default function ChatView(props: ChatViewProps) {
     }
     let frame: number | null = null;
     const doc = view.document;
+    // Reset on blur, not focus: the press that returns to the window can arrive on either side
+    // of the window's focus event.
+    let pressedFocusTakingTarget = false;
+    // Trusted only: the press the app replays for one inside the browser page is not one here.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.isTrusted && event.target instanceof Element)
+        pressedFocusTakingTarget = isFocusTakingPressTarget(event.target);
+    };
+    const onWindowBlur = () => {
+      pressedFocusTakingTarget = false;
+    };
     const onWindowFocus = () => {
       if (frame !== null) window.cancelAnimationFrame(frame);
       // Wait an extra frame after window focus so the composer treats focus as an expansion request.
@@ -2684,7 +2696,11 @@ export default function ChatView(props: ChatViewProps) {
           if (doc.querySelector("[data-mcp-app-fullscreen]") !== null) return;
           if (
             !isInSideChatPane(doc.activeElement) &&
-            shouldRefocusComposerOnWindowFocus(doc.activeElement, doc.getSelection())
+            shouldRefocusComposerOnWindowFocus(
+              doc.activeElement,
+              doc.getSelection(),
+              pressedFocusTakingTarget,
+            )
           ) {
             focusComposerStable();
           }
@@ -2692,8 +2708,12 @@ export default function ChatView(props: ChatViewProps) {
       });
     };
     view.addEventListener("focus", onWindowFocus);
+    view.addEventListener("blur", onWindowBlur);
+    view.addEventListener("pointerdown", onPointerDown, true);
     return () => {
       view.removeEventListener("focus", onWindowFocus);
+      view.removeEventListener("blur", onWindowBlur);
+      view.removeEventListener("pointerdown", onPointerDown, true);
       if (frame !== null) window.cancelAnimationFrame(frame);
     };
   }, [
