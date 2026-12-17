@@ -302,6 +302,7 @@ it.effect("queues provider and resource cleanup and preserves an earlier deletio
         { type: "scheduled-tasks.cleanup" },
         { type: "terminal.cleanup" },
         { type: "preview.cleanup" },
+        { type: "thread-state.cleanup" },
         { type: "attachment.cleanup", attachmentIds: ["shared_file"] },
         { type: "thread-content.purge" },
       ],

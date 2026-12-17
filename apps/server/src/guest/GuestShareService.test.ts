@@ -110,6 +110,8 @@ const layerCleanup = Layer.effect(
     return {
       cleanupScheduledTasks: () => Effect.void,
       cleanupTerminals: () => Effect.void,
+      hasThreadState: () => Effect.succeed(false),
+      cleanupThreadState: () => Effect.void,
       cleanupPreviews: () => Effect.void,
       cleanupDevices: () => Effect.void,
       cleanupAttachments: (attachmentIds) =>

@@ -692,6 +692,38 @@ export const layerExecutor: Layer.Layer<
                   }),
               ),
             );
+          case "thread-state.cleanup":
+            return Effect.gen(function* () {
+              const { providerSessions: attached } = yield* projectionStore.getThreadRecords(
+                effect.threadId,
+                ["providerSessions"],
+              );
+              const live = attached.filter((session) => session.status !== "stopped");
+              // A settled delegate keeps its idle session for follow-ups unless its tools stored
+              // something: those processes would go on using a deleted folder.
+              if (live.length > 0 && !(yield* resourceCleanup.hasThreadState(effect.threadId)))
+                return;
+              yield* Effect.forEach(
+                live,
+                (session) =>
+                  providerSessions.detach({
+                    providerSessionId: session.id,
+                    threadId: effect.threadId,
+                    detail: "Thread state removed.",
+                  }),
+                { discard: true },
+              );
+              yield* resourceCleanup.cleanupThreadState(effect.threadId);
+            }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationEffectExecutionError({
+                    effectId: effect.id,
+                    effectType: effect.request.type,
+                    cause,
+                  }),
+              ),
+            );
           case "attachment.cleanup": {
             const request = effect.request;
             return Effect.gen(function* () {
