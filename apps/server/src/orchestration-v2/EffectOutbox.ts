@@ -130,6 +130,9 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
     type: Schema.Literal("preview.cleanup"),
   }),
   Schema.Struct({
+    type: Schema.Literal("thread-state.cleanup"),
+  }),
+  Schema.Struct({
     type: Schema.Literal("attachment.cleanup"),
     attachmentIds: Schema.Array(Schema.String),
     skipReferenced: Schema.optional(Schema.Boolean),
@@ -159,6 +162,7 @@ export const REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS = [
   "scheduled-tasks.cleanup",
   "terminal.cleanup",
   "preview.cleanup",
+  "thread-state.cleanup",
   "attachment.cleanup",
   "thread-content.purge",
   "thread-title.generate",
@@ -196,6 +200,7 @@ const EFFECT_LANE_BY_TYPE: Record<OrchestrationEffectRequestV2["type"], EffectLa
   "scheduled-tasks.cleanup": "housekeeping",
   "terminal.cleanup": "housekeeping",
   "preview.cleanup": "housekeeping",
+  "thread-state.cleanup": "housekeeping",
   "attachment.cleanup": "housekeeping",
   "thread-content.purge": "housekeeping",
 };
@@ -605,7 +610,7 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
                 AND status IN ('pending', 'running')
                 AND effect_type IN (
                   'scheduled-tasks.cleanup', 'terminal.cleanup', 'preview.cleanup',
-                  'attachment.cleanup', 'thread-content.purge'
+                  'attachment.cleanup', 'thread-state.cleanup', 'thread-content.purge'
                 )
             `,
             { concurrency: 1, discard: true },

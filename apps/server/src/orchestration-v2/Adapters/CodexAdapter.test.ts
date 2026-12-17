@@ -1872,6 +1872,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer secret-codex-token",
         browserToolsAvailable: true,
+        threadStateDirectory: "/state/codex",
         relayCommands: (session) =>
           Effect.sync(() => {
             relayed ??= session.tools?.servers.flatMap(({ name, transport, eager }) =>
@@ -1987,7 +1988,11 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         readonly env: unknown;
         readonly startup_timeout_sec: number;
       };
-      assert.deepEqual(devtools.env, { T3CODE_MCP_SERVER: "1" });
+      // The thread's state folder still differs per thread, so a browser profile can live there.
+      assert.deepEqual(devtools.env, {
+        T3CODE_MCP_SERVER: "1",
+        T3CODE_THREAD_STATE_DIR: "/state/codex",
+      });
       assert.isTrue(devtools.startup_timeout_sec > 30 && devtools.startup_timeout_sec < 31);
       // Threads with the same limit could share a browser. A string hash gave these two the same.
       for (const id of [
@@ -2003,15 +2008,25 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
           return config["mcp_servers.playwright.startup_timeout_sec"];
         });
       assert.equal(new Set(limits).size, 3);
+      assert.equal(config["mcp_servers.envprobe.env.T3CODE_THREAD_STATE_DIR"], "/state/codex");
       assert.deepEqual(config["mcp_servers.shared"], {
         command: "node",
         args: ["shared.js"],
-        env: { SOURCE: "pilot", T3CODE_THREAD_ID: `thread-${scenario}`, T3CODE_MCP_SERVER: "1" },
+        env: {
+          SOURCE: "pilot",
+          T3CODE_THREAD_STATE_DIR: "/state/codex",
+          T3CODE_THREAD_ID: `thread-${scenario}`,
+          T3CODE_MCP_SERVER: "1",
+        },
       });
       assert.deepEqual(config["mcp_servers.managed"], {
         command: "node",
         args: [],
-        env: { T3CODE_THREAD_ID: `thread-${scenario}`, T3CODE_MCP_SERVER: "1" },
+        env: {
+          T3CODE_THREAD_STATE_DIR: "/state/codex",
+          T3CODE_THREAD_ID: `thread-${scenario}`,
+          T3CODE_MCP_SERVER: "1",
+        },
       });
       // Codex merges entries of one name and refuses a command with a URL, so its own one stays.
       assert.notProperty(config, "mcp_servers.switched");
