@@ -64,10 +64,11 @@ function restartContinuationBlockReason(
     (turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted")
   )
     return "provider-turn-ended";
+  // Only a question waits on its answer. A lost approval does not block: the continuation
+  // tells the agent, which asks for it again.
   const waitingRequest = projection.runtimeRequests.some(
     (request) =>
-      request.kind !== "dynamic_tool_call" &&
-      request.kind !== "auth_refresh" &&
+      request.kind === "user_input" &&
       request.responseCapability.type !== "message" &&
       (request.status === "pending" ||
         ((request.status === "expired" || request.status === "cancelled") &&
@@ -93,6 +94,43 @@ export function restartContinuationBlocked(
   ...args: Parameters<typeof restartContinuationBlockReason>
 ) {
   return restartContinuationBlockReason(...args) !== undefined;
+}
+
+/** Approvals the source turn waited on when its provider process went away. */
+function lostApprovalNote(
+  projection: Pick<
+    ProjectionRuntimeRecoveryState,
+    "runtimeRequests" | "providerTurns" | "turnItems"
+  >,
+  source: OrchestrationV2Run,
+  cause: BackgroundWorkLossCause | undefined,
+) {
+  const turn = latestProviderTurnForAttempt(projection.providerTurns, source.activeAttemptId);
+  if (turn === undefined) return;
+  const lost = new Set(
+    projection.runtimeRequests.flatMap((request) =>
+      request.kind !== "user_input" &&
+      request.kind !== "dynamic_tool_call" &&
+      request.kind !== "auth_refresh" &&
+      (request.status === "expired" || request.status === "cancelled") &&
+      request.responseCapability.type === "not_resumable" &&
+      request.providerTurnId === turn.id
+        ? [request.id]
+        : [],
+    ),
+  );
+  if (lost.size === 0) return;
+  const details = projection.turnItems.flatMap((item) =>
+    item.type === "approval_request" && lost.has(item.requestId)
+      ? [`- ${[item.title, item.prompt].filter(Boolean).join(": ") || item.requestKind}`]
+      : [],
+  );
+  const event = cause === "provider_exit" ? "the agent runtime exited" : "T3 Code restarted";
+  return [
+    `Your last turn was waiting for an approval when ${event}. That cancelled the request, so the action did not run.`,
+    ...details,
+    "If you still need it, request it again; the user will be asked again.",
+  ].join("\n");
 }
 
 /** A Stop from the user, or from the parent that delegated the task, that a restart cut short. */
@@ -263,7 +301,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const projection = yield* threads.getThreadRecords(
       input.threadId,
       ["messages", "runs", "providerTurns", "attempts", "runtimeRequests", "turnItems"],
-      { messageIds: [messageId], turnItemTypes: ["secret_request"] },
+      { messageIds: [messageId], turnItemTypes: ["secret_request", "approval_request"] },
     );
     if (
       !resolveProjectSettings(enabled, projection.thread.projectId).settings
@@ -338,12 +376,14 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       note.work.length === 0
         ? undefined
         : restartCancelledBackgroundWorkNote(note.work, input.cause);
-    const text =
-      noteText === undefined
-        ? CONTINUE_PROMPT
-        : note.settled
-          ? noteText
-          : `${noteText}\n\n${CONTINUE_PROMPT}`;
+    const approvalText = lostApprovalNote(projection, source, input.cause);
+    const text = [
+      approvalText,
+      noteText,
+      noteText !== undefined && note.settled ? undefined : CONTINUE_PROMPT,
+    ]
+      .filter((part) => part !== undefined)
+      .join("\n\n");
     yield* threads
       .dispatch({
         type: "message.dispatch",
