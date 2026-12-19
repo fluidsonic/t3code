@@ -40,6 +40,7 @@ interface LabsEnvironment {
 type MachineBetaSetting =
   | "fastWorktreeCheckout"
   | "threadGroupsEnabled"
+  | "threadGroupsAutoJoin"
   | "backgroundCompactionEnabled";
 
 const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
@@ -177,6 +178,7 @@ function LabsSettings() {
   const threadGroups = environments.filter(
     (entry) => entry.config.environment.capabilities.threadGroups,
   );
+  const autoJoin = threadGroups.filter((entry) => entry.config.settings.threadGroupsEnabled);
   const fastCheckout = environments.filter(
     (entry) => entry.config.environment.capabilities.fastWorktreeCheckout === true,
   );
@@ -212,10 +214,10 @@ function LabsSettings() {
           footer={m(
             Platform.OS === "ios"
               ? msg(
-                  "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
+                  "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Subagents stay separate.",
                 )
               : msg(
-                  "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
+                  "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Subagents stay separate.",
                 ),
           )}
         >
@@ -224,6 +226,25 @@ function LabsSettings() {
               key={entry.environmentId}
               environment={entry}
               setting="threadGroupsEnabled"
+            />
+          ))}
+        </GroupedSection>
+      )}
+      {autoJoin.length === 0 ? null : (
+        <GroupedSection
+          key="groups-auto-join"
+          title={m(msg`Beta: ${{ feature: m(msg("Group new threads automatically")) }}`)}
+          footer={m(
+            msg(
+              "Forks and threads an agent starts join the group of the thread they came from. Off, they start ungrouped.",
+            ),
+          )}
+        >
+          {autoJoin.map((entry) => (
+            <MachineBetaRow
+              key={entry.environmentId}
+              environment={entry}
+              setting="threadGroupsAutoJoin"
             />
           ))}
         </GroupedSection>
