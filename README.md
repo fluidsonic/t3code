@@ -71,6 +71,11 @@ Act on an item once its condition holds, then remove it here.
   `apps/server/src/mcp/OrchestratorMcpService.ts` (task status result). Keep both: fork/61's
   `const heldRuns = heldQueuedRunCount(childControls.runs);` and the PR's `const startHold = …`.
   rerere has it recorded; if either side moves those lines, resolve it the same way.
+- hold/70-network-failure-resume (threads resume after a network failure once their provider
+  answers): on the first run on or after 2026-12-21 UTC, before `review`, push it as a topic with
+  `git push origin origin/hold/70-network-failure-resume:refs/heads/fork/70-network-failure-resume`,
+  delete `hold/70-network-failure-resume` on origin, and remove this item. It's held out of the
+  2026-12-20 build on purpose.
 - pingdotgg/t3code#52287 (completion watches that survive restarts and linked machines): track it
   as a `fork/<n>-pr-52287` topic once its migration is renumbered after upstream's latest (it adds
   `135_ThreadCompletionWatches`, but upstream already has 168; a fork migration number upstream later
