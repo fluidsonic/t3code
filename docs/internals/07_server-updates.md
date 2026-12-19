@@ -22,5 +22,7 @@ without that deadline.
 ## Interrupted work
 
 Retire lost-process effects before admitting work. Continue from the durable outbox only after
-activation. Bound consecutive crash recoveries. Never auto-resume archived, settled, snoozed,
-user-stopped turns or those awaiting approval, a question response or a secret.
+activation. Bound consecutive crash recoveries. Never auto-resume archived, settled, snoozed or
+user-stopped turns, or those awaiting a question response or a secret. An approval's callback dies
+with the process, so its turn continues with a note that the request was cancelled and the action
+did not run; the agent asks again.
