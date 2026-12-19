@@ -1024,6 +1024,20 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
       const parentBaseShell = makeShell({ threadId: parentThreadId, title: "Parent" });
       const foreignShell = (threadId: ThreadId) =>
         makeShell({ threadId, projectId: foreignProjectId, title: "Foreign" });
+      const shellMessageId = MessageId.make("user-shell-1");
+      const shellItem = {
+        threadId: foreignThreadId,
+        runId: null,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        title: null,
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+      };
       const foreignProjection = (threadId: ThreadId) =>
         makeProjection(foreignShell(threadId), {
           runs: [],
@@ -1035,6 +1049,44 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
               messageId: MessageId.make("assistant-1"),
               text: "Foreign thread said hello",
             }),
+            {
+              position: 1,
+              visibility: "inherited",
+              sourceThreadId: threadId,
+              sourceItemId: TurnItemId.make("item-2"),
+              item: {
+                ...shellItem,
+                id: TurnItemId.make("item-2"),
+                ordinal: 1,
+                type: "user_message",
+                messageId: shellMessageId,
+                createdBy: "user",
+                creationSource: "web",
+                inputIntent: "turn_start",
+                attachments: [],
+                shellCommand: true,
+                status: "completed",
+                text: "! npm test",
+              },
+            },
+            {
+              position: 2,
+              visibility: "inherited",
+              sourceThreadId: threadId,
+              sourceItemId: TurnItemId.make("item-3"),
+              item: {
+                ...shellItem,
+                id: TurnItemId.make("item-3"),
+                ordinal: 2,
+                type: "command_execution",
+                userShellMessageId: shellMessageId,
+                status: "failed",
+                input: "npm test",
+                output: "1 failed",
+                exitCode: 1,
+                userShellDelivered: true,
+              },
+            },
           ],
         });
 
@@ -1057,7 +1109,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         getTimelinePage: (threadId) =>
           Effect.succeed({
             items: foreignProjection(threadId).visibleTurnItems,
-            totalItems: 1,
+            totalItems: 3,
             hasMore: false,
             hasEarlier: false,
           }),
@@ -1092,7 +1144,11 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         const foreign = yield* service.readThread(makeScope(), { threadId: foreignThreadId });
         expect(foreign.thread.threadId).toBe(foreignThreadId);
         expect(foreign.thread.projectId).toBe(foreignProjectId);
-        expect(foreign.items.map((item) => item.text)).toEqual(["Foreign thread said hello"]);
+        expect(foreign.items.map((item) => item.text)).toEqual([
+          "Foreign thread said hello",
+          "! npm test",
+          "Exit code 1\n1 failed",
+        ]);
 
         const sent = yield* service.sendToThread(makeScope(), {
           threadId: foreignThreadId,
