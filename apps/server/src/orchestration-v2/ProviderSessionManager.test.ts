@@ -1667,8 +1667,8 @@ it.effect(
 );
 
 it.effect.each([
-  { resume: "native resume", supportsNativeResume: true, minutes: 2 },
-  { resume: "native resume and a viewer", supportsNativeResume: true, viewed: true, minutes: 8 },
+  { resume: "native resume", supportsNativeResume: true, minutes: 30 },
+  { resume: "native resume and a viewer", supportsNativeResume: true, viewed: true, minutes: 30 },
   { resume: "no native resume", supportsNativeResume: false, minutes: 30 },
   {
     resume: "turn resume but no restart resume",
@@ -1726,7 +1726,8 @@ it.effect.each([
         yield* TestClock.adjust(minutes * 60_000 - 1_000);
         assert.isTrue(yield* manager.isLive(providerSessionId));
         if (viewed) {
-          assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["before-clear"]);
+          // The replaced thread's own idle unload is as long as the session's.
+          assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, []);
         }
         yield* TestClock.adjust("1 second");
         assert.isFalse(yield* manager.isLive(providerSessionId));
@@ -1798,6 +1799,7 @@ it.effect.each(["completed", "stalled"] as const)(
           layerTest({
             state,
             capabilities: ExclusiveCapabilities,
+            idleTimeoutMs: 2 * 60_000,
             maxIdlePinMs: 4 * 60_000,
             prepareCompaction: () =>
               Deferred.succeed(started, undefined).pipe(
@@ -2492,7 +2494,7 @@ it.effect.each([
         assert.deepEqual((yield* Ref.get(state)).unloadedNativeThreadIds, ["native-thread"]);
 
         yield* manager.detach({ providerSessionId, threadId: secondThreadId });
-        yield* TestClock.adjust("2 minutes");
+        yield* TestClock.adjust("30 minutes");
         assert.equal((yield* Ref.get(state)).closeCount, 1);
       });
 
