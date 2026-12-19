@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Rebuilds `fluidsonic/main` from upstream main plus every `fork/<order>-<name>` branch on origin,
-// then builds "T3 Code (Marc).app" and releases it on the fork as a zip, a dmg and latest-mac.yml,
-// plus an Android APK, with the notes it's given. Installed apps on any Mac update from the latest
-// release; the Android app offers it in Settings > About.
+// then builds "T3 Code (Marc).app" and releases it on the fork as a zip with its blockmap, a dmg and
+// latest-mac.yml, plus an Android APK, with the notes it's given. Installed apps on any Mac update
+// from the latest release; the Android app offers it in Settings > About.
 //
 //   node fork-sync.ts --notes <file>
 //                                  sync, check, push, build, release with these notes: a short
@@ -25,7 +25,8 @@
 // Orders sort numerically per segment. A topic whose commits all landed upstream is deleted.
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -414,7 +415,8 @@ function build(): { app: string; version: string } {
   if (!existsSync(app)) fail(`no ${PRODUCT_NAME}.app in ${built}`);
   writeFileSync(
     join(app, "Contents/Resources/app-update.yml"),
-    `provider: generic\nurl: ${FEED_URL}\nupdaterCacheDirName: t3code-marc-updater\n`,
+    // GitHub's asset host answers multi-range requests with 501, which would cost every differential update.
+    `provider: generic\nurl: ${FEED_URL}\nuseMultipleRangeRequest: false\nupdaterCacheDirName: t3code-marc-updater\n`,
   );
   step("codesign", ["--force", "--deep", "--keychain", SIGNING_KEYCHAIN, "--sign", signingIdentity(), app]);
   return { app, version };
@@ -513,7 +515,8 @@ function signingIdentity(): string {
 }
 
 /**
- * Zips the app for the updater, puts it in a dmg for first installs, and writes latest-mac.yml,
+ * Zips the app for the updater with a blockmap, so an update downloads only the changed parts of the
+ * zip, puts the app in a dmg for first installs, and writes latest-mac.yml,
  * keeping the previous build in feed/. The zip URL is absolute, so an updater that read the yml
  * keeps downloading that release's zip even after a newer release becomes the latest.
  */
@@ -522,6 +525,10 @@ function publish({ app, version }: { app: string; version: string }, notes: stri
   const name = `T3-Code-Marc-${version}-${process.arch}`;
   const zip = join(FEED_DIR, `${name}.zip`);
   step("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", app, zip]);
+  const blockmap = `${zip}.blockmap`;
+  const buildBlockMap = createRequire(realpathSync(join(REPO, "apps/desktop/node_modules/electron-builder/package.json")))
+    .resolve("app-builder-lib/out/targets/blockmap/blockmap");
+  step("node", ["-e", "require(process.argv[1]).buildBlockMap(process.argv[2], 'gzip', process.argv[3])", buildBlockMap, zip, blockmap]);
   const dmg = join(FEED_DIR, `${name}.dmg`);
   const stage = mkdtempSync(join(tmpdir(), "t3-marc-dmg-"));
   try {
@@ -549,10 +556,11 @@ function publish({ app, version }: { app: string; version: string }, notes: stri
   );
   for (const old of feedBuilds().slice(2)) {
     rmSync(join(FEED_DIR, `${old}.zip`), { force: true });
+    rmSync(join(FEED_DIR, `${old}.zip.blockmap`), { force: true });
     rmSync(join(FEED_DIR, `${old}.dmg`), { force: true });
     rmSync(join(FEED_DIR, `${old}.apk`), { force: true });
   }
-  return { version, assets: [zip, dmg, yml] };
+  return { version, assets: [zip, blockmap, dmg, yml] };
 }
 
 /** Build names in feed/, newest first. */
