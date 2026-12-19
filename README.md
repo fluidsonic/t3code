@@ -57,3 +57,25 @@ rm ~/Library/LaunchAgents/com.fluidsonic.t3marc.updates.plist
 The daily task resolves rebase conflicts itself in `~/Documents/t3-code-fork` and pushes the resolved
 topic; `rerere` replays recorded resolutions. `known-test-failures.txt` lists tests that also fail on
 upstream `main` on this Mac.
+
+A conflict between two topics while `fluidsonic/main` is assembled can't be fixed by rebasing a
+PR-tracking topic, since the sync merges the PR's head as is. Resolve it once in a scratch worktree
+of `~/Documents/t3-code-fork` at the integration state just before that merge, commit with
+`core.hooksPath=/dev/null` so rerere records it, remove the worktree, and rerun.
+
+## Watching
+
+Act on an item once its condition holds, then remove it here.
+
+- fork/67-pr-59419 × fork/61-agent-send-queues: the merge conflicts in
+  `apps/server/src/mcp/OrchestratorMcpService.ts` (task status result). Keep both: fork/61's
+  `const heldRuns = heldQueuedRunCount(childControls.runs);` and the PR's `const startHold = …`.
+  rerere has it recorded; if either side moves those lines, resolve it the same way.
+- pingdotgg/t3code#52287 (completion watches that survive restarts and linked machines): track it
+  as a `fork/<n>-pr-52287` topic once its migration is renumbered after upstream's latest (it adds
+  `135_ThreadCompletionWatches`, but upstream already has 168; a fork migration number upstream later
+  reuses breaks the database). Then drop fork/69-remote-launch-notice-retry if #52287 retries
+  linked waits.
+- pingdotgg/t3code#56746 (Update everything counts threads waiting on an approval as interrupted): if
+  it merges, its copy is wrong with fork/68-restart-approvals, where those threads resume and ask for
+  the approval again. Count them as resumable again in fork/68.
