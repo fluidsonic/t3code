@@ -29,6 +29,8 @@ function setup(prompt: string, composerRichTextEnabled: boolean) {
     readPromptHistory: () => ({ entries: [], earlier: null }),
     canRecallPromptHistory: () => false,
     pendingPromptHistoryRef: { current: null },
+    shellCommandsAvailable: false,
+    shellModeActive: false,
     promptHistoryPositionRef: { current: null },
     composerDraftTarget: DraftId.make("draft"),
     promptRef: { current: prompt },
