@@ -1,17 +1,16 @@
-import { RunId } from "@t3tools/contracts";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  activeSortKeys,
-  activeThreadSortKey,
   generateSpreadPinOrderKeys,
   pinOrderKeyBetween,
   planPinnedReorder,
   resolveSettledThreadTimestamp,
-  sortActiveThreadsByOrderKey,
   sortSettledThreads,
   sortThreads,
+  sortThreadsBySortAt,
   type SettledThreadTimestampInput,
+  type ThreadSortAtInput,
   type ThreadSortInput,
 } from "./threadSort.ts";
 
@@ -151,89 +150,45 @@ describe("generateSpreadPinOrderKeys", () => {
   });
 });
 
-describe("sortActiveThreadsByOrderKey", () => {
-  it("keeps new and reopened threads ahead of the saved order", () => {
-    const sorted = sortActiveThreadsByOrderKey([
-      {
-        id: "arranged-first",
-        createdAt: "2026-03-09T09:00:00.000Z",
-        activeOrderKey: "f",
-      },
-      {
-        id: "new",
-        createdAt: "2026-03-09T11:00:00.000Z",
-        activeOrderKey: null,
-      },
-      {
-        id: "arranged-last",
-        createdAt: "2026-03-09T12:00:00.000Z",
-        unsettledAt: "2026-03-09T13:00:00.000Z",
-        activeOrderKey: "t",
-      },
-      {
-        id: "reopened",
-        createdAt: "2026-03-01T09:00:00.000Z",
-        unsettledAt: "2026-03-09T12:00:00.000Z",
-      },
-    ]);
+describe("sortThreadsBySortAt", () => {
+  const at = (hour: number) => `2026-03-09T${String(hour).padStart(2, "0")}:00:00.000Z`;
+  const row = (id: string, overrides: Partial<ThreadSortAtInput> = {}): ThreadSortAtInput => ({
+    id: ThreadId.make(id),
+    environmentId: EnvironmentId.make("environment-1"),
+    createdAt: at(1),
+    unsettledAt: null,
+    latestRun: null,
+    snoozedUntil: null,
+    ...overrides,
+  });
+  const run = (requestedAt: string, completedAt: string | null) => ({
+    runId: RunId.make(`run-${requestedAt}`),
+    status: completedAt === null ? ("running" as const) : ("completed" as const),
+    assistantMessageId: null,
+    requestedAt,
+    startedAt: requestedAt,
+    completedAt,
+  });
+
+  it("lists by the latest of creation, reopening, send, finish and a passed wake", () => {
+    const sorted = sortThreadsBySortAt(
+      [
+        row("created", { createdAt: at(3) }),
+        row("reopened", { unsettledAt: at(4) }),
+        row("sent", { latestRun: run(at(5), null) }),
+        row("finished", { latestRun: run(at(2), at(6)) }),
+        row("woke", { snoozedUntil: at(7) }),
+        row("still-snoozed", { snoozedUntil: at(23) }),
+      ],
+      Date.parse(at(8)),
+    );
     expect(sorted.map((thread) => thread.id)).toEqual([
+      "woke",
+      "finished",
+      "sent",
       "reopened",
-      "new",
-      "arranged-first",
-      "arranged-last",
+      "created",
+      "still-snoozed",
     ]);
-  });
-
-  it("places an arranged thread between unarranged ones without arranging them", () => {
-    const newer = { id: "newer", createdAt: "2026-03-09T12:00:00.000Z" };
-    const older = { id: "older", createdAt: "2026-03-09T10:00:00.000Z", unsettledAt: null };
-    const arranged = {
-      id: "arranged",
-      createdAt: "2026-03-01T09:00:00.000Z",
-      activeOrderKey: pinOrderKeyBetween(activeThreadSortKey(newer), activeThreadSortKey(older)),
-    };
-    const brandNew = { id: "brand-new", createdAt: "2026-03-10T09:00:00.000Z" };
-    const saved = { id: "saved", createdAt: "2026-03-11T09:00:00.000Z", activeOrderKey: "b" };
-    expect(
-      sortActiveThreadsByOrderKey([saved, older, arranged, newer, brandNew]).map(
-        (thread) => thread.id,
-      ),
-    ).toEqual(["brand-new", "newer", "arranged", "older", "saved"]);
-  });
-
-  it("keeps moves inside a group when the group's first member settles", () => {
-    const group = { id: "g", name: "G" };
-    const at = (day: number) => `2026-06-0${day}T09:00:00.000Z`;
-    const a = { id: "a", createdAt: at(1), group };
-    const b = { id: "b", createdAt: at(2), group };
-    const c = { id: "c", createdAt: at(3), group };
-    const d = { id: "d", createdAt: at(4), group };
-    const listed = activeSortKeys([a, b, c, d]);
-    const movedB = {
-      ...b,
-      activeOrderKey: pinOrderKeyBetween(null, listed.get(a)!)!,
-      activeOrderAt: at(8),
-    };
-    const movedD = {
-      ...d,
-      activeOrderKey: pinOrderKeyBetween(movedB.activeOrderKey, listed.get(a)!)!,
-      activeOrderAt: at(8),
-    };
-    expect(sortActiveThreadsByOrderKey([a, movedB, c, movedD]).map((thread) => thread.id)).toEqual([
-      "b",
-      "d",
-      "a",
-      "c",
-    ]);
-
-    const settledA = { ...a, settledOverride: "settled" as const };
-    expect(
-      sortActiveThreadsByOrderKey([movedB, c, movedD], undefined, [
-        settledA,
-        movedB,
-        c,
-        movedD,
-      ]).map((thread) => thread.id),
-    ).toEqual(["b", "d", "c"]);
   });
 });

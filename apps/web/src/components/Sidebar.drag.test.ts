@@ -452,8 +452,20 @@ describe("sidebar drag projection", () => {
     // The card drops between the members: the heading and the first member close its gap.
     const joined = preview(input, "a", "g1");
     expect(["heading", "g1", "g2"].map((id) => joined.get(id)?.y)).toEqual([-83, -83, 0]);
-    // The heading drags both members above the card.
-    const lifted = preview(input, "heading", "a");
+    // Idle sorts itself, so only Pinned moves a group. The heading drags both members above the card.
+    const blocked = preview(input, "heading", "a");
+    expect(["a", "g1", "g2"].map((id) => blocked.get(id)?.y ?? 0)).toEqual([0, 0, 0]);
+    const pinnedItems: SidebarListItem[] = [
+      pinnedHeader,
+      thread("a", "pinned"),
+      { kind: "group", key: "heading", section: "pinned", group: "G" },
+      { kind: "thread", key: "g1", section: "pinned", group: "G" },
+      { kind: "thread", key: "g2", section: "pinned", group: "G" },
+      divider,
+      settledHeader,
+      marker("settled-placeholder"),
+    ];
+    const lifted = preview({ ...input, items: pinnedItems }, "heading", "a");
     expect(["a", "g1", "g2"].map((id) => lifted.get(id)?.y)).toEqual([111, -83, -83]);
   });
 

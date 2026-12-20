@@ -31,7 +31,8 @@ const isShelfHeader = (item: SidebarListItem | undefined) =>
     item.marker === "settled-header");
 
 const endsSection = (item: SidebarListItem) =>
-  item.kind === "marker" && (item.marker === "pinned-divider" || isShelfHeader(item));
+  item.kind === "marker" &&
+  (item.marker === "input-header" || item.marker === "pinned-divider" || isShelfHeader(item));
 
 /**
  * The row a dragged group is over. A heading and its member rows move as one block, which can be
@@ -210,6 +211,7 @@ export function createSidebarSortingStrategy(input: {
     }
     const groups: Record<SidebarSection, Row[]> = {
       pinned: [],
+      input: [],
       active: [],
       working: [],
       snoozed: [],
@@ -229,7 +231,7 @@ export function createSidebarSortingStrategy(input: {
       if (item.kind === "thread" && item.hidden) continue;
       // Rows under a group heading have their own height.
       if (item.kind === "thread" && item.group === undefined) {
-        if (item.section === "pinned" || item.section === "active" || item.section === "working")
+        if (item.section !== "snoozed" && item.section !== "settled")
           cardHeight ??= rects[index]?.height;
         else slimHeight ??= rects[index]?.height;
       }
@@ -294,6 +296,10 @@ export function createSidebarSortingStrategy(input: {
     };
     marker("pinned-header");
     projected.push(...groups.pinned);
+    if (groups.input.length > 0) {
+      marker("input-header");
+      projected.push(...groups.input);
+    }
     marker("pinned-divider");
     section("active");
     if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
@@ -316,14 +322,17 @@ export function createSidebarSortingStrategy(input: {
       const fallback =
         item.kind === "thread" &&
         item.group === undefined &&
-        (item.section === "pinned" || item.section === "active" || item.section === "working")
+        item.section !== "snoozed" &&
+        item.section !== "settled"
           ? cardHeight
           : slimHeight;
       const moved =
         item.kind === "thread" && item.key === active.key && active.section !== item.section;
       if (
         item.kind === "marker" &&
-        (item.marker === "pinned-header" || item.marker === "pinned-divider")
+        (item.marker === "pinned-header" ||
+          item.marker === "input-header" ||
+          item.marker === "pinned-divider")
       ) {
         // Each boundary cancels the list's 1px gap with a negative margin.
         return (rect?.height ?? 0) - 1;

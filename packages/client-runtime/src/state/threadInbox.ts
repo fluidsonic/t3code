@@ -1,11 +1,6 @@
 // oxlint-disable effecttsgo/global-timers -- Shelf placement timers run in web and native clients, outside an Effect runtime.
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
-import {
-  activeOrderKeyAt,
-  sortActiveThreadsByOrderKey,
-  type ActiveOrder,
-  toSortableTimestamp,
-} from "./threadSort.ts";
+import { toSortableTimestamp } from "./threadSort.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 
 type WorkingThreadInput = Pick<
@@ -32,16 +27,37 @@ export function isThreadRunWorking(thread: WorkingThreadInput): boolean {
   if (thread.pendingSubagentRequest != null) return false;
   if (thread.remoteWorking) return true;
   if (!threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "idle") return false;
+  return !hasReadyPlan(thread);
+}
+
+function hasReadyPlan(
+  thread: Pick<
+    WorkingThreadInput,
+    "interactionMode" | "hasActionableProposedPlan" | "latestRun" | "runtime"
+  >,
+): boolean {
+  if (thread.interactionMode !== "plan" || !thread.hasActionableProposedPlan) return false;
   const run = thread.latestRun;
-  const runSettled =
+  return (
     run !== null &&
     run.status !== "preparing" &&
     run.status !== "queued" &&
     run.status !== "starting" &&
     run.status !== "running" &&
     run.status !== "waiting" &&
-    thread.runtime?.activeRunId !== run.runId;
-  return !(thread.interactionMode === "plan" && thread.hasActionableProposedPlan && runSettled);
+    thread.runtime?.activeRunId !== run.runId
+  );
+}
+
+/** The thread waits on the user: an approval, a question, a plan to implement, or a guest. */
+export function threadNeedsInput(thread: WorkingThreadInput): boolean {
+  return (
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null ||
+    (thread.pendingGuestMessageCount ?? 0) > 0 ||
+    hasReadyPlan(thread)
+  );
 }
 
 /**
@@ -63,124 +79,8 @@ export function asLaunchingThread<T extends EnvironmentThreadShell>(thread: T): 
   };
 }
 
-type InboxThreadInput = Pick<
-  EnvironmentThreadShell,
-  "id" | "environmentId" | "createdAt" | "unsettledAt" | "latestRun"
-> &
-  Partial<
-    Pick<EnvironmentThreadShell, "activeOrderKey" | "activeOrderAt" | "archivedAt" | "group">
-  >;
-
-const ORDER_CLOCK_SKEW_MS = 60_000;
-
-// Shells are immutable, so an unchanged row keeps its key while others stream updates.
-const inboxKeys = new WeakMap<InboxThreadInput, { at: number | undefined; key: string }>();
-
-function inboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number): string {
-  const cached = inboxKeys.get(thread);
-  if (cached !== undefined && cached.at === observedReturnAt) return cached.key;
-  const key = computeInboxThreadSortKey(thread, observedReturnAt);
-  inboxKeys.set(thread, { at: observedReturnAt, key });
-  return key;
-}
-
-function computeInboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number): string {
-  const returnedAt = Math.max(
-    toSortableTimestamp(thread.createdAt) ?? 0,
-    toSortableTimestamp(thread.unsettledAt ?? undefined) ?? 0,
-    toSortableTimestamp(thread.latestRun?.requestedAt ?? undefined) ?? 0,
-    toSortableTimestamp(thread.latestRun?.completedAt ?? undefined) ?? 0,
-  );
-  // The tracker drops an observed return when it sees a later move, so one still here is newer
-  // than the move. Comparing it to the stamp would mix two clocks.
-  return (
-    (observedReturnAt === undefined ? arrangedInboxKey(thread, returnedAt) : null) ??
-    activeOrderKeyAt(Math.max(returnedAt, observedReturnAt ?? 0))
-  );
-}
-
-function arrangedInboxKey(thread: InboxThreadInput, returnedAt: number): string | null {
-  const orderedAt = toSortableTimestamp(thread.activeOrderAt ?? undefined);
-  // No stamp: saved before Working allowed moves, or by a server too old to stamp. Sort by return.
-  if (thread.activeOrderKey == null || orderedAt === null || returnedAt > orderedAt) return null;
-  // A midpoint above the first row can sort years into the future. A later return must beat it.
-  // The margin keeps a drop above a fresh return in place when the two servers' clocks differ.
-  const top = activeOrderKeyAt(orderedAt + ORDER_CLOCK_SKEW_MS);
-  return thread.activeOrderKey < top ? top : thread.activeOrderKey;
-}
-
-/** Active order with the Working section on: a thread goes to the top when it returns. */
-export function inboxActiveOrder<T extends InboxThreadInput>(
-  observedReturnAt?: (thread: T) => number | undefined,
-): ActiveOrder<T> {
-  return {
-    key: (thread) => inboxThreadSortKey(thread, observedReturnAt?.(thread)),
-    arrangedKey: arrangedInboxKey,
-    originAt: inboxOriginAt,
-  };
-}
-
-// The run a group's first thread last returned from before the group formed, by thread and
-// formation time. One entry per group seen, so it stays small.
-const originReturns = new Map<string, number>();
-
-// The shell keeps only the latest run, so a run after the group formed hides the earlier return.
-// This client then uses the return it saw before. A client that never saw it uses the formation
-// time: the latest place the thread could have had, and exact when it opened the child mid-run.
-function inboxOriginAt(thread: InboxThreadInput, formedAt: number): number {
-  const requestedAt = toSortableTimestamp(thread.latestRun?.requestedAt ?? undefined) ?? 0;
-  const completedAt = toSortableTimestamp(thread.latestRun?.completedAt ?? undefined) ?? 0;
-  const key = `${thread.environmentId}:${thread.id}:${formedAt}`;
-  if (requestedAt > formedAt || completedAt > formedAt) return originReturns.get(key) ?? formedAt;
-  const returnedAt = requestedAt > completedAt ? requestedAt : completedAt;
-  if (formedAt !== Number.POSITIVE_INFINITY) originReturns.set(key, returnedAt);
-  return returnedAt;
-}
-
-export function sortInboxThreadsByReturn<T extends InboxThreadInput>(
-  threads: readonly T[],
-  observedReturnAt?: (thread: T) => number | undefined,
-  context?: readonly T[],
-): T[] {
-  return sortActiveThreadsByOrderKey(threads, inboxActiveOrder(observedReturnAt), context);
-}
-
-type WorkingSortInput = Pick<
-  EnvironmentThreadShell,
-  "id" | "environmentId" | "createdAt" | "latestRun" | "latestUserAuthoredMessageAt"
->;
-
-export function sortWorkingThreadsBySend<T extends WorkingSortInput>(threads: readonly T[]): T[] {
-  const timestamps = new Map(
-    threads.map((thread) => [
-      thread,
-      Math.max(
-        toSortableTimestamp(thread.createdAt) ?? 0,
-        toSortableTimestamp(
-          (thread.latestUserAuthoredMessageAt === undefined
-            ? thread.latestRun?.requestedAt
-            : thread.latestUserAuthoredMessageAt) ?? undefined,
-        ) ?? 0,
-      ),
-    ]),
-  );
-  return sortNewestFirst(threads, timestamps);
-}
-
-function sortNewestFirst<T extends Pick<EnvironmentThreadShell, "id" | "environmentId">>(
-  threads: readonly T[],
-  timestamps: ReadonlyMap<T, number>,
-): T[] {
-  return [...threads].sort(
-    (left, right) =>
-      timestamps.get(right)! - timestamps.get(left)! ||
-      left.id.localeCompare(right.id) ||
-      left.environmentId.localeCompare(right.environmentId),
-  );
-}
-
 type TrackedInboxThread = WorkingThreadInput &
-  InboxThreadInput &
+  Pick<EnvironmentThreadShell, "id" | "environmentId" | "latestRun"> &
   Partial<
     Pick<
       EnvironmentThreadShell,
@@ -218,7 +118,7 @@ const STALE_EXIT_MS = 60_000;
  */
 interface InboxTrackState {
   working: boolean;
-  pending: { deadline: number; completedAt: number | null } | null;
+  deadline: number | null;
   hasPlacement: boolean;
   archivedAt: string | null;
   deletedAt: string | null;
@@ -227,28 +127,20 @@ interface InboxTrackState {
   settledAt: string | null;
   snoozedAt: string | null;
   snoozedUntil: string | null;
-  activeOrderKey: string | null;
   endedAtIso: string | null;
   endedAt: number | null;
-  orderedAt: string | null;
   epoch: number;
 }
 
-const EMPTY_INBOX_RETURNS: ReadonlyMap<string, number> = new Map();
-
-export function createInboxReturnTracker() {
+export function createWorkingExitTracker() {
   const keyOf = (thread: ThreadKeyInput) => `${thread.environmentId}:${thread.id}`;
   const states = new Map<string, InboxTrackState>();
-  const returns = new Map<string, number>();
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let version = 0;
   let observeEpoch = 0;
-  let lastObservedWorking: ReadonlyMap<string, boolean> | null = null;
-  let lastObservedReturns: ReadonlyMap<string, number> | null = null;
   let lastObserved: {
     readonly isWorking: (thread: WorkingThreadInput & ThreadKeyInput) => boolean;
-    readonly returnedAt: (thread: ThreadKeyInput) => number | undefined;
   } | null = null;
   const now = () => {
     // oxlint-disable-next-line effecttsgo/global-date -- The grace deadline is wall-clock time shared by web and native clients.
@@ -259,7 +151,7 @@ export function createInboxReturnTracker() {
     if (next === undefined) {
       next = Infinity;
       for (const state of states.values()) {
-        if (state.pending !== null && state.pending.deadline < next) next = state.pending.deadline;
+        if (state.deadline !== null && state.deadline < next) next = state.deadline;
       }
     }
     if (next === Infinity) {
@@ -273,16 +165,13 @@ export function createInboxReturnTracker() {
     timer = setTimeout(
       () => {
         const at = now();
-        for (const [key, state] of states) {
-          if (state.pending !== null && state.pending.deadline <= at) {
+        for (const state of states.values()) {
+          if (state.deadline !== null && state.deadline <= at) {
             state.working = false;
-            returns.set(key, state.pending.completedAt ?? at);
-            state.pending = null;
+            state.deadline = null;
           }
         }
         lastObserved = null;
-        lastObservedWorking = null;
-        lastObservedReturns = null;
         schedule();
         version++;
         for (const listener of listeners) listener();
@@ -300,17 +189,13 @@ export function createInboxReturnTracker() {
     getSnapshot: () => version,
     observe(threads: readonly TrackedInboxThread[] | null): {
       readonly isWorking: (thread: WorkingThreadInput & ThreadKeyInput) => boolean;
-      readonly returnedAt: (thread: ThreadKeyInput) => number | undefined;
     } {
       if (threads === null) {
         clearTimeout(timer);
         timer = undefined;
         states.clear();
-        returns.clear();
         lastObserved = null;
-        lastObservedWorking = null;
-        lastObservedReturns = null;
-        return { isWorking: isThreadWorking, returnedAt: () => undefined };
+        return { isWorking: isThreadWorking };
       }
       observeEpoch += 1;
       const epoch = observeEpoch;
@@ -318,7 +203,6 @@ export function createInboxReturnTracker() {
       let seenExisting = 0;
       let sawDuplicate = false;
       let workingChanged = false;
-      let returnsChanged = false;
       let nextDeadline = Infinity;
       const at = now();
       let observedAt: string | undefined;
@@ -339,25 +223,15 @@ export function createInboxReturnTracker() {
         const settledAt = hasPlacement ? (thread.settledAt ?? null) : null;
         const snoozedAt = hasPlacement ? (thread.snoozedAt ?? null) : null;
         const snoozedUntil = hasPlacement ? (thread.snoozedUntil ?? null) : null;
-        const activeOrderKey = hasPlacement ? (thread.activeOrderKey ?? null) : null;
         const completedAtIso = thread.latestRun?.completedAt ?? null;
         const endedAt =
           previous !== undefined && previous.endedAtIso === completedAtIso
             ? previous.endedAt
             : toSortableTimestamp(completedAtIso ?? undefined);
-        let pending: { deadline: number; completedAt: number | null } | null = null;
-        let completedAt: number | null = null;
+        let deadline: number | null = null;
         if (!actual && previous?.working) {
-          // Use the same completion time before and after reload. The grace delays display only.
-          // Background work can return without a new completion, so keep its observed return time.
-          completedAt =
-            endedAt !== previous.endedAt ? endedAt : (previous.pending?.completedAt ?? null);
           const actionable =
-            thread.hasPendingApprovals ||
-            thread.hasPendingUserInput ||
-            thread.pendingSubagentRequest != null ||
-            (thread.pendingGuestMessageCount ?? 0) > 0 ||
-            (thread.interactionMode === "plan" && thread.hasActionableProposedPlan) ||
+            threadNeedsInput(thread) ||
             thread.runtime?.lastError != null ||
             thread.latestRun?.status === "failed";
           const moved =
@@ -368,8 +242,7 @@ export function createInboxReturnTracker() {
             previous.settledOverride !== settledOverride ||
             previous.settledAt !== settledAt ||
             previous.snoozedAt !== snoozedAt ||
-            previous.snoozedUntil !== snoozedUntil ||
-            previous.activeOrderKey !== activeOrderKey;
+            previous.snoozedUntil !== snoozedUntil;
           const excluded =
             thread.archivedAt != null ||
             thread.deletedAt != null ||
@@ -383,34 +256,17 @@ export function createInboxReturnTracker() {
           const endedLongAgo =
             endedAt !== null && endedAt <= at - STALE_EXIT_MS && previous.endedAt !== endedAt;
           if (!actionable && !moved && !excluded && !endedLongAgo) {
-            pending = {
-              deadline: previous.pending?.deadline ?? at + WORKING_EXIT_GRACE_MS,
-              completedAt,
-            };
+            deadline = previous.deadline ?? at + WORKING_EXIT_GRACE_MS;
           }
         }
-        const working = actual || (pending !== null && pending.deadline > at);
-        if (previous?.working && !working) {
-          const returnTime = completedAt ?? at;
-          if (returns.get(key) !== returnTime) {
-            returns.set(key, returnTime);
-            returnsChanged = true;
-          }
-        }
-        // A move seen after the return replaces it, whatever the client and server clocks say.
-        const orderedAt = thread.activeOrderAt ?? null;
-        if (previous !== undefined && previous.orderedAt !== orderedAt) {
-          if (returns.delete(key)) returnsChanged = true;
-        }
-        const nextPending = working ? pending : null;
-        if (nextPending !== null && nextPending.deadline < nextDeadline) {
-          nextDeadline = nextPending.deadline;
-        }
+        if (deadline !== null && deadline <= at) deadline = null;
+        const working = actual || deadline !== null;
+        if (deadline !== null && deadline < nextDeadline) nextDeadline = deadline;
         if (previous === undefined) {
           workingChanged = true;
           states.set(key, {
             working,
-            pending: nextPending,
+            deadline,
             hasPlacement,
             archivedAt,
             deletedAt,
@@ -419,16 +275,14 @@ export function createInboxReturnTracker() {
             settledAt,
             snoozedAt,
             snoozedUntil,
-            activeOrderKey,
             endedAtIso: completedAtIso,
             endedAt,
-            orderedAt,
             epoch,
           });
         } else {
           if (previous.working !== working) workingChanged = true;
           previous.working = working;
-          previous.pending = nextPending;
+          previous.deadline = deadline;
           previous.hasPlacement = hasPlacement;
           previous.archivedAt = archivedAt;
           previous.deletedAt = deletedAt;
@@ -437,10 +291,8 @@ export function createInboxReturnTracker() {
           previous.settledAt = settledAt;
           previous.snoozedAt = snoozedAt;
           previous.snoozedUntil = snoozedUntil;
-          previous.activeOrderKey = activeOrderKey;
           previous.endedAtIso = completedAtIso;
           previous.endedAt = endedAt;
-          previous.orderedAt = orderedAt;
           previous.epoch = epoch;
         }
       }
@@ -449,38 +301,19 @@ export function createInboxReturnTracker() {
           if (state.epoch !== epoch) {
             states.delete(key);
             workingChanged = true;
-            if (returns.delete(key)) returnsChanged = true;
           }
         }
       }
       schedule(sawDuplicate ? undefined : nextDeadline);
-      if (lastObserved !== null && !workingChanged && !returnsChanged) {
-        return lastObserved;
-      }
-      const observedWorking =
-        lastObservedWorking !== null && !workingChanged
-          ? lastObservedWorking
-          : (() => {
-              const map = new Map<string, boolean>();
-              for (const [key, state] of states) map.set(key, state.working);
-              return map;
-            })();
-      const observedReturns =
-        lastObservedReturns !== null && !returnsChanged
-          ? lastObservedReturns
-          : returns.size === 0
-            ? EMPTY_INBOX_RETURNS
-            : new Map(returns);
-      lastObservedWorking = observedWorking;
-      lastObservedReturns = observedReturns;
+      if (lastObserved !== null && !workingChanged) return lastObserved;
+      const observedWorking = new Map<string, boolean>();
+      for (const [key, state] of states) observedWorking.set(key, state.working);
       lastObserved = {
         isWorking: (thread) => observedWorking.get(keyOf(thread)) ?? isThreadWorking(thread),
-        returnedAt: (thread) => observedReturns.get(keyOf(thread)),
       };
       return lastObserved;
     },
     isWorking: (thread: WorkingThreadInput & ThreadKeyInput) =>
       states.get(keyOf(thread))?.working ?? isThreadWorking(thread),
-    returnedAt: (thread: ThreadKeyInput) => returns.get(keyOf(thread)),
   };
 }

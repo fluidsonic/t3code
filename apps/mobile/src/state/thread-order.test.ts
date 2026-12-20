@@ -38,11 +38,12 @@ function fixture() {
       id: ThreadId.make(id),
       environmentId: EnvironmentId.make("env"),
       createdAt: `2026-06-01T0${2 - index}:00:00.000Z`,
+      pinnedAt: "2026-06-01T03:00:00.000Z",
     }),
   );
   appAtomRegistry.set(shellsAtom, rows);
   const pending = createPendingThreadOrder({
-    section: "active",
+    section: "pinned",
     ordered: rows,
     movedId: "env:b",
     direction: "up",
@@ -56,7 +57,7 @@ function fixture() {
     const current = appAtomRegistry.get(shellsAtom);
     appAtomRegistry.set(
       shellsAtom,
-      current.map((row) => (row.id === id ? { ...row, activeOrderKey: key } : row)),
+      current.map((row) => (row.id === id ? { ...row, pinOrderKey: key } : row)),
     );
   };
   return { rows, start, upsert };
@@ -83,7 +84,7 @@ describe("shared mobile pending move", () => {
     upsert("b", "aa");
     move.cancel();
     expect(getPendingThreadOrder()).toBeNull();
-    expect(appAtomRegistry.get(shellsAtom)[1]?.activeOrderKey).toBe("aa");
+    expect(appAtomRegistry.get(shellsAtom)[1]?.pinOrderKey).toBe("aa");
     const next = start();
     move.cancel();
     expect(next.isPending()).toBe(true);
