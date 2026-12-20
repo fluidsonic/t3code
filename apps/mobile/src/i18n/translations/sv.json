@@ -449,7 +449,6 @@
   "886e14ffa9ebceea": "Skickas vid återanslutning",
   "a71dbfe78544267d": ["Ta bort ", ["title"]],
   "f633934087f0e639": "Fästa",
-  "ea787f86d6102a07": "Aktiva",
   "0cf13c0cce4c25bc": "Snoozade",
   "f8d9f7cd7fdae259": "Klara",
   "0a85b907cb9dc873": "Klar",
@@ -1554,7 +1553,6 @@
   "dc07aa37cbf0c321": "Projektgruppering",
   "8350874538c8d96b": "Används av Inställningar → Projekt.",
   "6274c9c302ffafc6": "Sidofält",
-  "b7b0662e634f2b0f": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i listan när de behöver dig. När detta är på sorteras aktiva trådar efter tid och kan inte flyttas.",
   "557a6e22489fb58d": "Avsnittet Arbetar",
   "27f6fc207e47123e": ["Ordna trådar i projektmappar, ungefär som i ", ["claudeCode"], " och ", ["codex"], "."],
   "bd96d1be6b0a3e4e": "Nya trådar",
@@ -6313,7 +6311,6 @@
   "7a9aecbb0df4bf6b": ["Flytta ", ["item"], " till ", ["line"]],
   "2c1b72057929c0eb": ["Ta bort ", ["item"]],
   "bd1801b4c1402c9f": "Standardvärdena för automatisk markering som klar skiljer sig åt",
-  "a39859173ceced06": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i listan när de behöver dig. När detta är på sorteras aktiva trådar efter tid och kan inte flyttas.",
   "3a260203f2c67208": "Rapporter skickas till T3-teamet. En rapport du ber om visas för dig först i ett kort med en översikt över de senaste omgångarna. Slå på Ta med konversationen där för att lägga till meddelandena från de omgångar rapporten gäller.",
   "dd96626316161779": ["Ladda ned ", ["model"], "?"],
   "99efdf5c165f63db": [["environment"], " laddar ned ", ["size"], " och använder den som transkriberingsmodell."],
@@ -8328,5 +8325,8 @@
   "090873a9148d7a14": "Använd högst 48 tecken.",
   "e16b34af251301d1": "Ett annat tema har redan det namnet.",
   "b1735c6043d3add0": ["Ange en färg, till exempel ", ["example"], "."],
-  "3bc863e1b606f92e": "Klistra in JSON"
+  "3bc863e1b606f92e": "Klistra in JSON",
+  "4f26000ee62837ed": "Inaktiva",
+  "00806ec9aadefaff": "Behöver svar",
+  "9c95c3b0210d8603": "Visa trådar som arbetar eller övervakar i ett eget avsnitt. Trådar som behöver ditt svar visas ovanför ”Inaktiva”."
 }
