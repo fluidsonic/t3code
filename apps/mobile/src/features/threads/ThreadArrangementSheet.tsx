@@ -3,20 +3,12 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
-import { adjacentGroupMembers } from "@t3tools/client-runtime/state/thread-groups";
 import { threadArrangementPreviewTops } from "@t3tools/client-runtime/state/thread-order";
 import {
-  getThreadListOrderedSection,
-  partitionThreadList,
+  getThreadArrangementSections,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
-  threadListInboxReturns,
 } from "@t3tools/client-runtime/state/thread-list";
-import {
-  sortInboxThreadsByReturn,
-  sortWorkingThreadsBySend,
-} from "@t3tools/client-runtime/state/thread-inbox";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react-native";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Modal, Pressable, useWindowDimensions, View } from "react-native";
@@ -36,7 +28,6 @@ import {
   steadyShellsHoldingAtom,
   useLiveThreadRows,
 } from "../../state/threads";
-import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
   showMoreOlderSettled,
   useOlderSettledShelf,
@@ -55,7 +46,6 @@ import {
   type ThreadMoveDestination,
 } from "./threadOrder";
 import { useThreadListNow } from "./use-thread-list-now";
-import { useThreadListShelfPreferences } from "./use-thread-list-shelf-preferences";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 const keyOf = (thread: EnvironmentThreadShell) => scopedThreadKey(thread.environmentId, thread.id);
@@ -82,7 +72,7 @@ type Drag = {
 
 const SECTION_LABELS = {
   pinned: msg({ context: "thread list section" })`Pinned`,
-  active: msg({ context: "thread list section" })`Active`,
+  active: msg({ context: "sidebar section" })`Idle`,
   snoozed: msg({ context: "thread list section" })`Snoozed`,
   settled: msg({ context: "thread list section" })`Settled`,
 } as const;
@@ -206,7 +196,6 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
   useLiveThreadRows();
   const holdingRows = useAtomValue(steadyShellsHoldingAtom);
   const { moveThread } = useThreadListActions();
-  const { workingShelfEnabled, boringSidebarEnabled } = useThreadListShelfPreferences();
   const now = useThreadListNow(threads);
   const [expanded, setExpanded] = useState({ snoozed: false, settled: false });
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
@@ -216,56 +205,24 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
     expanded: expanded.settled,
     visibleCount: settledVisibleCount,
   });
-  const sections = useMemo(() => {
-    const shared = {
-      threads,
-      now,
-      queuedThreadKeys,
-      pendingOrder,
-    };
-    const pinned = getThreadListOrderedSection({ ...shared, section: "pinned" });
-    const active = getThreadListOrderedSection({ ...shared, section: "active" });
-    // Unpinned members of a pinned group list under it, as in the thread list, with no place to arrange.
-    const followers = partitionThreadList({ threads, now, queuedThreadKeys }).pinnedThreads.filter(
-      (thread) => thread.pinnedAt == null,
-    );
-    const visible = new Set([...pinned, ...active, ...followers].map(keyOf));
-    const parked = threads.filter(
-      (thread) => thread.archivedAt === null && !visible.has(keyOf(thread)),
-    );
-    return {
-      pinned: adjacentGroupMembers([...pinned, ...followers]),
-      arrangeablePinned: pinned,
-      followers,
-      active: boringSidebarEnabled
-        ? sortWorkingThreadsBySend(active)
-        : workingShelfEnabled
-          ? sortInboxThreadsByReturn(active, threadListInboxReturns.returnedAt, threads)
-          : active,
-      snoozed: parked.filter((thread) => effectiveSnoozed(thread, { now })),
-      settled: sortSettledThreads(parked.filter((thread) => !effectiveSnoozed(thread, { now }))),
-    };
-  }, [threads, now, queuedThreadKeys, pendingOrder, workingShelfEnabled, boringSidebarEnabled]);
+  const sections = useMemo(
+    () => getThreadArrangementSections({ threads, now, queuedThreadKeys, pendingOrder }),
+    [threads, now, queuedThreadKeys, pendingOrder],
+  );
   const listedSettled = sections.settled.filter(olderSettledShelf.isListed);
   const olderSettledFailed = useOlderSettledShelfGrowth(olderSettledShelf, listedSettled);
   const visibleSettled = listedSettled.slice(0, settledVisibleCount);
   const settledCount = sections.settled.length + olderSettledShelf.unloadedCount(threads);
-  const activeAutoSorted = workingShelfEnabled || boringSidebarEnabled;
-  const planners = useMemo(() => {
-    const planner = (section: "pinned" | "active") =>
+  const planPin = useMemo(
+    () =>
       createThreadMovePlanner({
-        ordered: section === "pinned" ? sections.arrangeablePinned : sections.active,
+        ordered: sections.arrangeablePinned,
         allThreads: threads,
-        section,
-        reorderableEnvironmentIds:
-          section === "pinned"
-            ? listEnvironments.pinReorderEnvironmentIds
-            : activeAutoSorted
-              ? new Set()
-              : listEnvironments.activeReorderEnvironmentIds,
-      });
-    return { pinned: planner("pinned"), active: planner("active") };
-  }, [sections, threads, listEnvironments, activeAutoSorted]);
+        section: "pinned",
+        reorderableEnvironmentIds: listEnvironments.pinReorderEnvironmentIds,
+      }),
+    [sections.arrangeablePinned, threads, listEnvironments.pinReorderEnvironmentIds],
+  );
   const rows = useMemo(() => {
     const result: Row[] = [];
     let offset = 0;
@@ -273,6 +230,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
       if (section === "snoozed" && sections[section].length === 0) continue;
       result.push({ key: section, section, offset, height: headerHeight });
       offset += headerHeight;
+      if (section === "active") continue;
       if ((section === "snoozed" || section === "settled") && !expanded[section]) continue;
       for (const thread of section === "settled" ? visibleSettled : sections[section]) {
         result.push({ key: keyOf(thread), section, thread, offset, height: rowHeight });
@@ -292,8 +250,8 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
   const lastFrameTime = useRef(0);
   const [preview, setPreview] = useState<Drag | null>(null);
   const [translateY] = useState(() => new Animated.Value(0));
-  const latest = useRef({ rows, planners, configs, moveThread, activeAutoSorted });
-  latest.current = { rows, planners, configs, moveThread, activeAutoSorted };
+  const latest = useRef({ rows, planPin, configs });
+  latest.current = { rows, planPin, configs };
 
   function stop() {
     if (frame.current !== null) cancelAnimationFrame(frame.current);
@@ -302,9 +260,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
     setPreview(null);
   }
   const orderVersion = rows
-    .map(
-      (row) => `${row.key}:${row.height}:${row.thread?.pinOrderKey}:${row.thread?.activeOrderKey}`,
-    )
+    .map((row) => `${row.key}:${row.height}:${row.thread?.pinOrderKey}`)
     .join("|");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the in-progress drag gesture when the thread order changes underneath it
   useEffect(() => {
@@ -331,7 +287,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
       latest.current.rows.find((row) => contentY < row.offset + row.height) ??
       latest.current.rows.at(-1);
     let destination: Destination | null = null;
-    let assignments: ReturnType<typeof planners.pinned> = null;
+    let assignments: ReturnType<typeof planPin> = null;
     if (
       target &&
       y >= 0 &&
@@ -353,17 +309,14 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
             placement:
               !target.thread || contentY < target.offset + target.height / 2 ? "before" : "after",
           };
-      if (
-        target.section === "settled" ||
-        (target.section === "active" && latest.current.activeAutoSorted)
-      ) {
+      if (target.section !== "pinned") {
         if (
           current.sourceSection !== target.section &&
           latest.current.configs.has(current.thread.environmentId)
         )
           destination = { section: target.section, targetId: null, placement: "before" };
       } else {
-        assignments = latest.current.planners[target.section](keyOf(current.thread), candidate);
+        assignments = latest.current.planPin(keyOf(current.thread), candidate);
         if (assignments) destination = candidate;
       }
     }
@@ -447,14 +400,10 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
     sourceRow?.thread && destination?.section
       ? threadArrangementPreviewTops({
           sections,
-          threads,
           source: sourceRow.thread,
           section: destination.section,
           keys: visiblePreview?.orderKeys ?? new Map(),
           now,
-          boringSidebarEnabled,
-          workingShelfEnabled,
-          returnedAt: threadListInboxReturns.returnedAt,
           headerHeight,
           rowHeight,
         })
@@ -505,9 +454,8 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                     dropBusy,
                     pendingOrder,
                     listEnvironments,
-                    planners,
+                    planPin,
                     configs,
-                    activeAutoSorted,
                   }}
                   // Rows hold their drag gesture, so each keeps its own view.
                   recycleItems={false}
@@ -522,36 +470,26 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                     const thread = item.thread;
                     const previewTop =
                       item.key === sourceRow?.key ? undefined : previewTops?.get(item.key);
-                    const planner =
-                      item.section === "pinned" || item.section === "active"
-                        ? planners[item.section]
-                        : null;
-                    const configLoaded = thread ? configs.has(thread.environmentId) : false;
-                    const sectionActions = thread
-                      ? (["pinned", "active", "settled"] as const).flatMap<{
-                          name: "pinned" | "active" | "settled";
-                          label: string;
-                        }>((section) => {
-                          if (section === item.section) return [];
-                          const label = threadDragAction(item.section, section, m);
-                          if (!label) return [];
-                          if (section === "settled" || (section === "active" && activeAutoSorted))
-                            return configLoaded ? [{ name: section, label }] : [];
-                          if (
-                            ((section === "pinned" || thread.pinnedAt != null) && !configLoaded) ||
-                            (section === "active" && item.section === "settled" && !configLoaded) ||
-                            (section === "active" && item.section === "snoozed" && !configLoaded)
-                          )
-                            return [];
-                          return planners[section](item.key, {
-                            section,
-                            targetId: null,
-                            placement: "before",
+                    const planner = item.section === "pinned" ? planPin : null;
+                    const sectionActions =
+                      thread && configs.has(thread.environmentId)
+                        ? (["pinned", "active", "settled"] as const).flatMap<{
+                            name: "pinned" | "active" | "settled";
+                            label: string;
+                          }>((section) => {
+                            if (section === item.section) return [];
+                            const label = threadDragAction(item.section, section, m);
+                            if (!label) return [];
+                            if (section !== "pinned") return [{ name: section, label }];
+                            return planPin(item.key, {
+                              section,
+                              targetId: null,
+                              placement: "before",
+                            })
+                              ? [{ name: section, label }]
+                              : [];
                           })
-                            ? [{ name: section, label }]
-                            : [];
-                        })
-                      : [];
+                        : [];
                     return (
                       // A translated row must not carry its old transform into its new list slot.
                       <ArrangementRow
@@ -584,26 +522,15 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                                 pendingOrder !== null ||
                                 holdingRows ||
                                 (item.section === "pinned" && thread.pinnedAt == null) ||
-                                (!listEnvironments.pinReorderEnvironmentIds.has(
-                                  thread.environmentId,
-                                ) &&
-                                  !listEnvironments.activeReorderEnvironmentIds.has(
-                                    thread.environmentId,
-                                  ))
+                                !listEnvironments.pinReorderEnvironmentIds.has(thread.environmentId)
                               }
                               sectionActions={sectionActions}
                               onSectionMove={(section) => {
-                                void moveThread(
-                                  thread,
-                                  {
-                                    section,
-                                    targetId: null,
-                                    placement: "before",
-                                  },
-                                  section === "active" && activeAutoSorted
-                                    ? { skipActiveReorder: true }
-                                    : undefined,
-                                );
+                                void moveThread(thread, {
+                                  section,
+                                  targetId: null,
+                                  placement: "before",
+                                });
                               }}
                               canMoveUp={planner?.(item.key, "up") != null}
                               canMoveDown={planner?.(item.key, "down") != null}
@@ -621,14 +548,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                                 if (frame.current !== null) cancelAnimationFrame(frame.current);
                                 frame.current = null;
                                 drag.current = null;
-                                void moveThread(
-                                  current.thread,
-                                  current.destination,
-                                  current.destination.section === "active" &&
-                                    latest.current.activeAutoSorted
-                                    ? { skipActiveReorder: true }
-                                    : undefined,
-                                ).finally(stop);
+                                void moveThread(current.thread, current.destination).finally(stop);
                               }}
                             />
                           </>
@@ -669,12 +589,14 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                             }}
                           >
                             <Text className="text-sm font-t3-semibold text-foreground-muted">
-                              {gt`${{ section: m(SECTION_LABELS[item.section]) }} (${{
-                                count:
-                                  item.section === "settled"
-                                    ? settledCount
-                                    : sections[item.section].length,
-                              }})`}
+                              {item.section === "active"
+                                ? m(SECTION_LABELS.active)
+                                : gt`${{ section: m(SECTION_LABELS[item.section]) }} (${{
+                                    count:
+                                      item.section === "settled"
+                                        ? settledCount
+                                        : sections[item.section].length,
+                                  }})`}
                             </Text>
                           </Pressable>
                         )}

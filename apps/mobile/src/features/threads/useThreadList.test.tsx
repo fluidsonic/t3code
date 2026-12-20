@@ -57,7 +57,6 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
     searchMatches: new Map(),
     settlementEnvironmentIds: environmentIds,
     pinReorderEnvironmentIds: environmentIds,
-    activeReorderEnvironmentIds: environmentIds,
     queuedThreadKeys: new Set(),
     settledLimit: 10,
     now: "2026-01-02T00:00:00.000Z",
@@ -341,7 +340,6 @@ it("keeps list layout, resolvers, and unaffected rows stable across 12 hosts bec
       searchMatches,
       settlementEnvironmentIds: envs.settlementEnvironmentIds,
       pinReorderEnvironmentIds: envs.pinReorderEnvironmentIds,
-      activeReorderEnvironmentIds: envs.activeReorderEnvironmentIds,
       queuedThreadKeys,
       settledLimit: 10,
       now,
@@ -423,7 +421,7 @@ it("keeps list layout, resolvers, and unaffected rows stable across 12 hosts bec
     reorderSupported: false,
   });
 
-  // With the working shelf off, active rows can reorder: disconnecting a host keeps layout stable and updates items.
+  // With Working off, disconnecting an Idle-only host still leaves items unchanged.
   await act(async () =>
     root.render(
       <RegistryContext value={registry}>
@@ -431,21 +429,21 @@ it("keeps list layout, resolvers, and unaffected rows stable across 12 hosts bec
       </RegistryContext>,
     ),
   );
-  const activeReorderBefore = seen.at(-1)!;
-  expect(pinnedRow(activeReorderBefore.list.items, hostIds[0]!, "thread-1-0")).toMatchObject({
-    reorderSupported: true,
+  const beforeDisconnect = seen.at(-1)!;
+  expect(pinnedRow(beforeDisconnect.list.items, hostIds[0]!, "thread-1-0")).toMatchObject({
+    reorderSupported: false,
   });
   await act(async () => registry.set(connectedAtom, hostIds.slice(1)));
-  const activeReorderAfter = seen.at(-1)!;
-  expect(activeReorderAfter.list.layout).toBe(activeReorderBefore.list.layout);
-  expect(activeReorderAfter.list.items).not.toBe(activeReorderBefore.list.items);
-  expect(pinnedRow(activeReorderAfter.list.items, hostIds[0]!, "thread-1-0")).toMatchObject({
+  const afterDisconnect = seen.at(-1)!;
+  expect(afterDisconnect.list.layout).toBe(beforeDisconnect.list.layout);
+  expect(afterDisconnect.list.items).toBe(beforeDisconnect.list.items);
+  expect(pinnedRow(afterDisconnect.list.items, hostIds[0]!, "thread-1-0")).toMatchObject({
     reorderSupported: false,
     canMoveUp: false,
     canMoveDown: false,
   });
-  expect(pinnedRow(activeReorderAfter.list.items, hostIds[1]!, "thread-2-0")).toMatchObject({
-    reorderSupported: true,
+  expect(pinnedRow(afterDisconnect.list.items, hostIds[1]!, "thread-2-0")).toMatchObject({
+    reorderSupported: false,
   });
 
   // Real provider and snooze preset changes propagate immediately.
@@ -534,7 +532,6 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
     readonly environmentId: EnvironmentId | null;
     readonly searchQuery: string;
     readonly pinReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
-    readonly activeReorderEnvironmentIds: ReadonlySet<EnvironmentId>;
   }) {
     const result = useThreadList({
       threads,
@@ -545,7 +542,6 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
       searchMatches,
       settlementEnvironmentIds: allEnvIds,
       pinReorderEnvironmentIds: props.pinReorderEnvironmentIds,
-      activeReorderEnvironmentIds: props.activeReorderEnvironmentIds,
       queuedThreadKeys,
       settledLimit: 10,
       now,
@@ -582,7 +578,6 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
           environmentId={null}
           searchQuery=""
           pinReorderEnvironmentIds={onlineOnly}
-          activeReorderEnvironmentIds={onlineOnly}
         />
       </RegistryContext>,
     ),
@@ -595,7 +590,7 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
     "offline-active": false,
   });
 
-  // Working shelf off: online pinned, active, and settled rows support reorder; snoozed and offline rows do not.
+  // Turning off Working does not make Idle or Settled manually reorderable.
   await act(async () =>
     root.render(
       <RegistryContext value={registry}>
@@ -604,15 +599,14 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
           environmentId={null}
           searchQuery=""
           pinReorderEnvironmentIds={onlineOnly}
-          activeReorderEnvironmentIds={onlineOnly}
         />
       </RegistryContext>,
     ),
   );
   expect(reorderFlags()).toEqual({
     "single-pinned": true,
-    "online-active": true,
-    "online-settled": true,
+    "online-active": false,
+    "online-settled": false,
     "online-snoozed": false,
     "offline-active": false,
   });
@@ -626,7 +620,6 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
           environmentId={offlineEnvId}
           searchQuery=""
           pinReorderEnvironmentIds={new Set()}
-          activeReorderEnvironmentIds={new Set()}
         />
       </RegistryContext>,
     ),
@@ -641,7 +634,6 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
           environmentId={offlineEnvId}
           searchQuery=""
           pinReorderEnvironmentIds={onlineOnly}
-          activeReorderEnvironmentIds={onlineOnly}
         />
       </RegistryContext>,
     ),
@@ -657,7 +649,6 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
           environmentId={offlineEnvId}
           searchQuery=""
           pinReorderEnvironmentIds={new Set()}
-          activeReorderEnvironmentIds={new Set()}
         />
       </RegistryContext>,
     ),
@@ -671,7 +662,6 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
           environmentId={offlineEnvId}
           searchQuery=""
           pinReorderEnvironmentIds={onlineOnly}
-          activeReorderEnvironmentIds={onlineOnly}
         />
       </RegistryContext>,
     ),
@@ -687,15 +677,14 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
           environmentId={null}
           searchQuery="Match"
           pinReorderEnvironmentIds={onlineOnly}
-          activeReorderEnvironmentIds={onlineOnly}
         />
       </RegistryContext>,
     ),
   );
   expect(reorderFlags()).toEqual({
     "single-pinned": true,
-    "online-active": true,
-    "online-settled": true,
+    "online-active": false,
+    "online-settled": false,
     "online-snoozed": false,
     "offline-active": false,
   });
