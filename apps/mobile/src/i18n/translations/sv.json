@@ -8387,5 +8387,12 @@
   "57dc123a383c3d0f": [["count"], " arbetar"],
   "2489aef3d8315cca": "Visar dess begäran i kaptenens chatt",
   "883a983b7d95bde8": "Leder den här tråden",
-  "62231e7cc643ba4d": "Starta en vanlig tråd"
+  "62231e7cc643ba4d": "Starta en vanlig tråd",
+  "dff62358214c4f06": "Fäll ut godkännande",
+  "82f00641ec7dd22c": "Fäll ihop godkännande",
+  "c9abb1f1d73b02f5": "Godkännande av kommando",
+  "477d148a74f0ac47": "Godkännande av filändring",
+  "869abeccaab20e89": "Godkännande av filläsning",
+  "aeb4576691e3b4e5": "Godkännande av appbehörighet",
+  "d59f43c16eeb635a": "Godkännande av appåtkomst"
 }

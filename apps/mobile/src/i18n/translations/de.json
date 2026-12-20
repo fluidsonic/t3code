@@ -8781,5 +8781,12 @@
   "57dc123a383c3d0f": [["count"], " in Arbeit"],
   "2489aef3d8315cca": "Zeigt die Anfrage im Chat des Captains",
   "883a983b7d95bde8": "Führt diesen Thread",
-  "62231e7cc643ba4d": "Normalen Thread starten"
+  "62231e7cc643ba4d": "Normalen Thread starten",
+  "dff62358214c4f06": "Genehmigung ausklappen",
+  "82f00641ec7dd22c": "Genehmigung einklappen",
+  "c9abb1f1d73b02f5": "Befehlsgenehmigung",
+  "477d148a74f0ac47": "Genehmigung der Dateiänderung",
+  "869abeccaab20e89": "Genehmigung zum Lesen der Datei",
+  "aeb4576691e3b4e5": "Genehmigung der App-Berechtigung",
+  "d59f43c16eeb635a": "Genehmigung des App-Zugriffs"
 }
