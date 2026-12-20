@@ -44,7 +44,9 @@ installed app, so keep `android-signing.p12`, which the first build creates, and
 macOS only accepts an update signed like the running app, so every build is signed with one
 self-signed identity in `signing.keychain-db`, which the first sync creates. Don't delete it, and
 copy it to any other Mac that runs the sync: a build signed with another identity doesn't install as
-an update anywhere, and each Mac then needs one install by hand.
+an update anywhere, and each Mac then needs one install by hand. On macOS before 27, `codesign` finds the identity only
+when that keychain is on the user search list, so after copying it run `security list-keychains -d user -s
+~/Library/Keychains/login.keychain-db ~/Documents/t3-code-fork-meta/signing.keychain-db` once.
 
 Builds from before the GitHub feed read their updates from `127.0.0.1:47825`; `serve` (run by
 `com.fluidsonic.t3marc.updates.plist`) keeps that working until the app has updated once. Then unload it:
