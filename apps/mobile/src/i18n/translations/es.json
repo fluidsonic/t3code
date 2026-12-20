@@ -3737,6 +3737,8 @@
   "24f078c46b1fd531": "Permitir en la sesión",
   "92c2bd8b839ab9ac": "Rechazar",
   "641b628eee739c41": "Se necesita aprobación",
+  "dff62358214c4f06": "Expandir la aprobación",
+  "82f00641ec7dd22c": "Contraer la aprobación",
   "f1a84eb2e1519fa6": [
     [
       "count",
@@ -8260,6 +8262,11 @@
       }
     ]
   ],
+  "c9abb1f1d73b02f5": "Aprobación de comando",
+  "477d148a74f0ac47": "Aprobación de cambio de archivo",
+  "869abeccaab20e89": "Aprobación de lectura de archivo",
+  "aeb4576691e3b4e5": "Aprobación de permiso de app",
+  "d59f43c16eeb635a": "Aprobación de acceso de app",
   "a413c99814db28ad": "Aprobación de hooks de push",
   "c28f422543af48ca": "Permitir siempre en este proyecto",
   "a27e1df3756e7612": "¿Ejecutar los hooks de push de este repositorio?",
