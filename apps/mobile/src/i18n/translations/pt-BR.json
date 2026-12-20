@@ -452,7 +452,6 @@
   "886e14ffa9ebceea": "Envia ao reconectar",
   "a71dbfe78544267d": ["Excluir ", ["title"]],
   "f633934087f0e639": "Fixadas",
-  "ea787f86d6102a07": "Ativas",
   "0cf13c0cce4c25bc": "Adiadas",
   "f8d9f7cd7fdae259": "Concluídas",
   "0a85b907cb9dc873": "Concluído",
@@ -1557,7 +1556,6 @@
   "dc07aa37cbf0c321": "Agrupamento de projetos",
   "8350874538c8d96b": "Usado por Configurações → Projetos.",
   "6274c9c302ffafc6": "Barra lateral",
-  "b7b0662e634f2b0f": "Agrupa as threads em andamento e em monitoramento em uma seção Trabalhando. Elas voltam ao topo da lista quando precisam de você. Enquanto isso estiver ativado, as threads ativas são ordenadas por tempo e não podem ser movidas.",
   "557a6e22489fb58d": "Seção Trabalhando",
   "27f6fc207e47123e": ["Organize threads em pastas de projeto, de forma semelhante ao ", ["claudeCode"], " e ao ", ["codex"], "."],
   "bd96d1be6b0a3e4e": "Novas threads",
@@ -6514,7 +6512,6 @@
   "7a9aecbb0df4bf6b": ["Mover ", ["item"], " para ", ["line"]],
   "2c1b72057929c0eb": ["Remover ", ["item"]],
   "bd1801b4c1402c9f": "Os padrões de conclusão automática diferem",
-  "a39859173ceced06": "Agrupa as threads em andamento e em monitoramento em uma seção Trabalhando. Elas voltam ao topo da lista quando precisam de você. Enquanto isso estiver ativado, as threads ativas são ordenadas por tempo e não podem ser movidas.",
   "3a260203f2c67208": "Os relatórios vão para a equipe do T3. Um relatório que você pede é mostrado primeiro para você em um cartão, com um resumo dos turnos recentes. Ative \"Incluir a conversa\" nele para adicionar as mensagens dos turnos de que o relatório trata.",
   "dd96626316161779": ["Baixar ", ["model"], "?"],
   "99efdf5c165f63db": [["environment"], " vai baixar ", ["size"], " e usá-lo como modelo de transcrição."],
@@ -8537,5 +8534,8 @@
   "090873a9148d7a14": "Use no máximo 48 caracteres.",
   "e16b34af251301d1": "Outro tema já tem este nome.",
   "b1735c6043d3add0": ["Insira uma cor, como ", ["example"], "."],
-  "3bc863e1b606f92e": "Colar JSON"
+  "3bc863e1b606f92e": "Colar JSON",
+  "4f26000ee62837ed": "Ociosas",
+  "00806ec9aadefaff": "Requer resposta",
+  "9c95c3b0210d8603": "Mostre as conversas em execução e monitoramento em uma seção separada. As que precisam da sua resposta aparecem acima de “Ociosas”."
 }

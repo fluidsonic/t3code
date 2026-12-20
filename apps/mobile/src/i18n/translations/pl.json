@@ -452,7 +452,6 @@
   "886e14ffa9ebceea": "Wyśle po ponownym połączeniu",
   "a71dbfe78544267d": ["Usuń ", ["title"]],
   "f633934087f0e639": "Przypięte",
-  "ea787f86d6102a07": "Aktywne",
   "0cf13c0cce4c25bc": "Uśpione",
   "f8d9f7cd7fdae259": "Dokończone",
   "0a85b907cb9dc873": "Dokończone",
@@ -1557,7 +1556,6 @@
   "dc07aa37cbf0c321": "Grupowanie projektów",
   "8350874538c8d96b": "Używane przez Ustawienia → Projekty.",
   "6274c9c302ffafc6": "Pasek boczny",
-  "b7b0662e634f2b0f": "Składaj wątki robocze i monitorujące do Sekcji roboczej. Wracają na górę listy, gdy Cię potrzebują. Gdy to jest włączone, aktywne wątki są uporządkowane według czasu i nie można ich przenosić.",
   "557a6e22489fb58d": "Sekcja robocza",
   "27f6fc207e47123e": ["Porządkuj wątki w folderach projektów, podobnie jak w ", ["claudeCode"], " i ", ["codex"], "."],
   "bd96d1be6b0a3e4e": "Nowe wątki",
@@ -7009,7 +7007,6 @@
   "7a9aecbb0df4bf6b": ["Przenieś ", ["item"], " do: ", ["line"]],
   "2c1b72057929c0eb": ["Usuń: ", ["item"]],
   "bd1801b4c1402c9f": "Domyślne automatyczne dokańczanie różni się",
-  "a39859173ceced06": "Składaj wątki robocze i monitorujące do Sekcji roboczej. Wracają na górę listy, gdy Cię potrzebują. Gdy to jest włączone, aktywne wątki są uporządkowane według czasu i nie można ich przenosić.",
   "3a260203f2c67208": "Raporty trafiają do zespołu T3. Raport, o który poprosisz, jest najpierw pokazywany Tobie w karcie, wraz ze zarysami ostatnich tur. Włącz tam Dołącz rozmowę, aby dodać wiadomości tur, których dotyczy raport.",
   "dd96626316161779": ["Pobrać ", ["model"], "?"],
   "99efdf5c165f63db": [["environment"], " pobierze ", ["size"], " i użyje tego jako swojego modelu transkrypcji."],
@@ -9215,5 +9212,8 @@
   "090873a9148d7a14": "Użyj najwyżej 48 znaków.",
   "e16b34af251301d1": "Inny motyw ma już tę nazwę.",
   "b1735c6043d3add0": ["Wpisz kolor, na przykład ", ["example"], "."],
-  "3bc863e1b606f92e": "Wklej JSON"
+  "3bc863e1b606f92e": "Wklej JSON",
+  "4f26000ee62837ed": "Bezczynne",
+  "00806ec9aadefaff": "Wymaga odpowiedzi",
+  "9c95c3b0210d8603": "Pokaż wątki w trakcie pracy lub monitorowania w osobnej sekcji. Wątki wymagające odpowiedzi pojawią się nad sekcją „Bezczynne”."
 }
