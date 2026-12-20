@@ -7821,7 +7821,6 @@
   "99b72aeecee88e20": "Det gick inte att väcka tråden",
   "aaaf9d1c347e7d96": "Det gick inte att fästa tråden",
   "00659cc1f70ba570": "Det gick inte att lossa tråden",
-  "b06495be9eda6e6c": "Det gick inte att ändra ordningen på aktiva trådar",
   "dff11c9fb579760b": "Det gick inte att ändra ordningen på fästa trådar",
   "28aac5ae57d05f80": "Det gick inte att snooza tråden",
   "4155b76a259950e4": ["Markera som klar (", ["count"], ")"],
@@ -7889,7 +7888,6 @@
   ],
   "a23adc330fb9a3a3": "Visa mindre",
   "1c8202dc72ed807c": "Fästa",
-  "3b9253caa570fffe": "Aktiva",
   "abfca5724188e907": "Arbetar",
   "738ac7479292dfc6": "Snoozade",
   "663f4b255cfd45d7": "Klara",
@@ -8872,7 +8870,6 @@
   "c773f8ffc9995bd7": "Den här miljöns server stöder inte att stänga av automatisk markering som klar per tråd än. Uppdatera servern för att använda det.",
   "9ade536105186bfc": "Den här miljöns server stöder inte fästning än. Uppdatera servern för att använda Fäst.",
   "9f6d295cdaf7958b": "Den här miljöns server stöder inte att ändra ordning på fästa trådar än. Uppdatera servern för att ändra ordningen.",
-  "3b890173a6021412": "Uppdatera den här miljöns server för att ändra ordning på aktiva trådar.",
   "54604e3f4e62f601": ["Lossa gruppen ”", ["name"], "”?"],
   "a7c968e6e1d16e87": "Det här flyttar gruppens trådar från dina fästa trådar.",
   "d1b05dce314d9c1e": "Lossa tråden ”den här tråden”?",
@@ -23327,5 +23324,11 @@
   "1b8cfc667adcf52e": "Återställ öppna trådar vid ditt senaste meddelande",
   "e49e4b1059a2797c": "rulla position ankare hoppa botten slut senaste meddelande svar början läsa",
   "f2e105ed82b1ed6f": "Läser in överhoppade objekt…",
-  "6b499328e2821246": "Läs in överhoppade objekt"
+  "6b499328e2821246": "Läs in överhoppade objekt",
+  "00806ec9aadefaff": "Behöver svar",
+  "4f26000ee62837ed": "Inaktiva",
+  "15f5272b95ab2d94": "Klar-markeringar",
+  "9ac733a4c4d9a8c8": "Återställ Klar-markeringar till standard",
+  "22d82f60b9fd2a1d": "Markera en tråd som Klar i sidofältet när den blir klar efter att du senast öppnade den.",
+  "602dd223c3b14835": "oläst klar slutförd märke läst markering sidofält"
 }

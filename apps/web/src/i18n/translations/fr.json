@@ -7930,7 +7930,6 @@
   "99b72aeecee88e20": "Échec du réveil du fil",
   "aaaf9d1c347e7d96": "Échec de l’épinglage du fil",
   "00659cc1f70ba570": "Échec du désépinglage du fil",
-  "b06495be9eda6e6c": "Échec du réordonnancement des fils actifs",
   "dff11c9fb579760b": "Échec du réordonnancement des fils épinglés",
   "28aac5ae57d05f80": "Échec du report du fil",
   "4155b76a259950e4": ["Clore (", ["count"], ")"],
@@ -7998,7 +7997,6 @@
   ],
   "a23adc330fb9a3a3": "Afficher moins",
   "1c8202dc72ed807c": "Épinglés",
-  "3b9253caa570fffe": "Actifs",
   "abfca5724188e907": "En cours",
   "738ac7479292dfc6": "Reportés",
   "663f4b255cfd45d7": "Clos",
@@ -8975,7 +8973,6 @@
   "c773f8ffc9995bd7": "Le serveur de cet environnement ne permet pas encore de désactiver la clôture automatique par fil. Mettez à jour le serveur pour l’utiliser.",
   "9ade536105186bfc": "Le serveur de cet environnement ne permet pas encore l’épinglage. Mettez à jour le serveur pour utiliser Épingler.",
   "9f6d295cdaf7958b": "Le serveur de cet environnement ne permet pas encore de réordonner les fils épinglés. Mettez à jour le serveur pour réordonner les épingles.",
-  "3b890173a6021412": "Mettez à jour le serveur de cet environnement pour réordonner les fils actifs.",
   "54604e3f4e62f601": ["Désépingler le groupe « ", ["name"], " » ?"],
   "a7c968e6e1d16e87": "Les fils du groupe seront retirés de votre section des épinglés.",
   "d1b05dce314d9c1e": "Désépingler le fil « ce fil » ?",
@@ -23598,5 +23595,11 @@
   "1b8cfc667adcf52e": "Réinitialiser l’ouverture des fils à votre dernier message",
   "e49e4b1059a2797c": "défilement position ancre sauter bas fin dernier message réponse début lire",
   "f2e105ed82b1ed6f": "Chargement des éléments ignorés…",
-  "6b499328e2821246": "Charger les éléments ignorés"
+  "6b499328e2821246": "Charger les éléments ignorés",
+  "00806ec9aadefaff": "Réponse requise",
+  "4f26000ee62837ed": "Inactifs",
+  "15f5272b95ab2d94": "Marques Terminée",
+  "9ac733a4c4d9a8c8": "Réinitialiser les marques Terminée à la valeur par défaut",
+  "22d82f60b9fd2a1d": "Marque un fil comme Terminée dans la barre latérale quand il se termine après ta dernière ouverture.",
+  "602dd223c3b14835": "non lu terminé achevé badge lu marque barre latérale"
 }

@@ -7,15 +7,13 @@ import {
   type OrderRow,
 } from "./threadOrder";
 
-function makeRow(id: string, environmentId: string, key: string | null, pinned: boolean): OrderRow {
+function makeRow(id: string, environmentId: string, key: string | null): OrderRow {
   return {
     id: id as OrderRow["id"],
     environmentId: environmentId as OrderRow["environmentId"],
-    pinOrderKey: pinned ? key : null,
-    activeOrderKey: pinned ? null : key,
+    pinOrderKey: key,
     createdAt: "2026-01-01T00:00:00.000Z",
-    unsettledAt: "2026-01-01T00:00:00.000Z",
-    pinnedAt: pinned ? "2026-01-01T00:00:00.000Z" : null,
+    pinnedAt: "2026-01-01T00:00:00.000Z",
   };
 }
 
@@ -92,14 +90,14 @@ function randomCase(rng: () => number) {
     const environment = rng() < 0.75 ? "env-w" : "env-x";
     const key = KEY_POOL[Math.floor(rng() * KEY_POOL.length)] ?? null;
     const id = rng() < 0.4 ? `t:${index}` : `t${index}`;
-    rows.push(makeRow(id, environment, key, true));
+    rows.push(makeRow(id, environment, key));
   }
   const hidden: OrderRow[] = [];
   const hiddenCount = Math.floor(rng() * 4);
   for (let index = 0; index < hiddenCount; index += 1) {
     const key = KEY_POOL[Math.floor(rng() * KEY_POOL.length)] ?? null;
     const id = rng() < 0.4 ? `h:${index}` : `h${index}`;
-    hidden.push(makeRow(id, rng() < 0.75 ? "env-w" : "env-x", key, true));
+    hidden.push(makeRow(id, rng() < 0.75 ? "env-w" : "env-x", key));
   }
   return { ordered: rows, allThreads: [...rows, ...hidden] };
 }
@@ -130,7 +128,7 @@ describe("computeThreadMoveAvailability matches the reference planner", () => {
   });
 
   it("locks every row while a pending reorder is in flight", () => {
-    const rows = [makeRow("t0", "env-w", "a", true), makeRow("t1", "env-w", "c", true)];
+    const rows = [makeRow("t0", "env-w", "a"), makeRow("t1", "env-w", "c")];
     const pending = {
       section: "pinned" as const,
       orderedIds: ["env-w:t1", "env-w:t0"],

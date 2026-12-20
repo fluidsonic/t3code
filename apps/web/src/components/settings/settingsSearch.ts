@@ -554,6 +554,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
   },
   {
+    id: "done-markers",
+    title: msg("Done markers"),
+    to: "/settings/general",
+    searchTerms: [msg("unread finished completed badge read marker sidebar")],
+  },
+  {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
     to: "/settings/labs",

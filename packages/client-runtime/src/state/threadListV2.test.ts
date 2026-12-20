@@ -48,7 +48,7 @@ describe("buildThreadListV2Items", () => {
       working!,
       active!,
       { ...settledOpen!, settledOverride: "settled" as const },
-      { ...pinned!, pinnedAt: "2026-06-01T00:00:00.000Z" },
+      { ...pinned!, pinnedAt: "2026-06-01T00:00:00.000Z", group: { id: "p", name: "Pinned" } },
     ];
     const layout = buildThreadListV2Items({
       threads,
@@ -82,8 +82,12 @@ describe("buildThreadListV2Items", () => {
       workingShelfExpanded: true,
       settledShelfExpanded: false,
     });
-    expect(rows.map((row) => (row.type === "v2-thread" ? row.item.thread.id : row.type))).toEqual([
+    // The preview's active thread waits on the user, so it lists under Input needed.
+    // The pinned group's heading lists once, above Input needed.
+    expect(rows.map((row) => (row.type === "v2-thread" ? row.item.thread.id : row.key))).toEqual([
+      "v2-group:pinned:p",
       pinned!.id,
+      "v2-input-header",
       active!.id,
       "v2-working-shelf",
       working!.id,
@@ -134,8 +138,9 @@ describe("buildThreadListV2Items", () => {
       snoozeLabelNow: NOW,
     });
 
-    expect(rows[0]).toMatchObject({ heading: { pullRequestCount: 2 } });
-    // Active groupA is toggled collapsed (no selected thread -> 0 rows under its heading).
+    expect(rows[1]).toMatchObject({ heading: { pullRequestCount: 2 } });
+    // groupA follows its thread that waits on the user into Input needed, toggled collapsed
+    // (no selected thread -> 0 rows under its heading).
     // Snoozed groupB starts collapsed, keeping only the selected thread with groupEnd/groupActive.
     expect(
       rows.map((row) =>
@@ -143,10 +148,12 @@ describe("buildThreadListV2Items", () => {
           ? `group:${row.heading.section}:${row.heading.group.id}:${row.heading.collapsed}:${row.sharedWakeLabelText !== undefined}`
           : row.type === "v2-thread"
             ? `${row.item.thread.id}:end=${row.item.groupEnd === true}:active=${row.item.groupActive === true}:wake=${row.snoozeWakeLabelText !== undefined}:div=${row.showTrailingDivider}`
-            : row.type,
+            : row.key,
       ),
     ).toEqual([
-      "group:active:group-a:true:false",
+      "v2-input-header",
+      "group:input:group-a:true:false",
+      "v2-active-header",
       `${pinned!.id}:end=false:active=false:wake=false:div=false`,
       "v2-snoozed-shelf",
       "group:snoozed:group-b:true:true",

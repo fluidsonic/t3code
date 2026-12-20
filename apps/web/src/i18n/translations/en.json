@@ -7744,7 +7744,6 @@
   "99b72aeecee88e20": "Failed to wake thread",
   "aaaf9d1c347e7d96": "Failed to pin thread",
   "00659cc1f70ba570": "Failed to unpin thread",
-  "b06495be9eda6e6c": "Failed to reorder active threads",
   "dff11c9fb579760b": "Failed to reorder pinned threads",
   "28aac5ae57d05f80": "Failed to snooze thread",
   "4155b76a259950e4": ["Settle (", ["count"], ")"],
@@ -7812,7 +7811,6 @@
   ],
   "a23adc330fb9a3a3": "Show less",
   "1c8202dc72ed807c": "Pinned",
-  "3b9253caa570fffe": "Active",
   "abfca5724188e907": "Working",
   "738ac7479292dfc6": "Snoozed",
   "663f4b255cfd45d7": "Settled",
@@ -8773,7 +8771,6 @@
   "c773f8ffc9995bd7": "This environment's server does not support turning auto-settle off per thread yet. Update the server to use it.",
   "9ade536105186bfc": "This environment's server does not support pinning yet. Update the server to use Pin.",
   "9f6d295cdaf7958b": "This environment's server does not support reordering pinned threads yet. Update the server to reorder pins.",
-  "3b890173a6021412": "Update this environment's server to reorder active threads.",
   "54604e3f4e62f601": ["Unpin group \"", ["name"], "\"?"],
   "a7c968e6e1d16e87": "This will move the group's threads out of your pinned section.",
   "d1b05dce314d9c1e": "Unpin thread \"this thread\"?",
@@ -23186,5 +23183,11 @@
   "1b8cfc667adcf52e": "Reset open threads at your last message to default",
   "e49e4b1059a2797c": "scroll position anchor jump bottom end last message reply start reading",
   "f2e105ed82b1ed6f": "Loading skipped items…",
-  "6b499328e2821246": "Load skipped items"
+  "6b499328e2821246": "Load skipped items",
+  "00806ec9aadefaff": "Input needed",
+  "4f26000ee62837ed": "Idle",
+  "15f5272b95ab2d94": "Done markers",
+  "9ac733a4c4d9a8c8": "Reset Done markers to default",
+  "22d82f60b9fd2a1d": "Mark a thread Done in the sidebar when it finishes after you last opened it.",
+  "602dd223c3b14835": "unread finished completed badge read marker sidebar"
 }

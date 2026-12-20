@@ -7945,7 +7945,6 @@
   "99b72aeecee88e20": "Thread konnte nicht geweckt werden",
   "aaaf9d1c347e7d96": "Thread konnte nicht angeheftet werden",
   "00659cc1f70ba570": "Thread konnte nicht losgelöst werden",
-  "b06495be9eda6e6c": "Aktive Threads konnten nicht neu sortiert werden",
   "dff11c9fb579760b": "Angeheftete Threads konnten nicht neu sortiert werden",
   "28aac5ae57d05f80": "Thread konnte nicht zurückgestellt werden",
   "4155b76a259950e4": ["Erledigen (", ["count"], ")"],
@@ -8013,7 +8012,6 @@
   ],
   "a23adc330fb9a3a3": "Weniger anzeigen",
   "1c8202dc72ed807c": "Angeheftet",
-  "3b9253caa570fffe": "Aktiv",
   "abfca5724188e907": "In Arbeit",
   "738ac7479292dfc6": "Zurückgestellt",
   "663f4b255cfd45d7": "Erledigt",
@@ -9011,7 +9009,6 @@
   "c773f8ffc9995bd7": "Der Server dieser Umgebung unterstützt das Abschalten des automatischen Erledigens pro Thread noch nicht. Aktualisiere den Server, um es zu nutzen.",
   "9ade536105186bfc": "Der Server dieser Umgebung unterstützt das Anheften noch nicht. Aktualisiere den Server, um „Anheften“ zu nutzen.",
   "9f6d295cdaf7958b": "Der Server dieser Umgebung unterstützt das Umsortieren angehefteter Threads noch nicht. Aktualisiere den Server, um sie umzusortieren.",
-  "3b890173a6021412": "Aktualisiere den Server dieser Umgebung, um aktive Threads umzusortieren.",
   "54604e3f4e62f601": ["Gruppe „", ["name"], "“ loslösen?"],
   "a7c968e6e1d16e87": "Dadurch werden die Threads der Gruppe aus deinem Bereich „Angeheftet“ entfernt.",
   "d1b05dce314d9c1e": "Thread „dieser Thread“ loslösen?",
@@ -23561,5 +23558,11 @@
   "1b8cfc667adcf52e": "Threads bei deiner letzten Nachricht öffnen auf Standard zurücksetzen",
   "e49e4b1059a2797c": "scrollen position anker springen unten ende letzte nachricht antwort anfang lesen",
   "f2e105ed82b1ed6f": "Übersprungene Einträge werden geladen…",
-  "6b499328e2821246": "Übersprungene Einträge laden"
+  "6b499328e2821246": "Übersprungene Einträge laden",
+  "00806ec9aadefaff": "Eingabe nötig",
+  "4f26000ee62837ed": "Untätig",
+  "15f5272b95ab2d94": "„Fertig“-Markierungen",
+  "9ac733a4c4d9a8c8": "„Fertig“-Markierungen auf Standard zurücksetzen",
+  "22d82f60b9fd2a1d": "Einen Thread in der Seitenleiste als „Fertig“ markieren, wenn er fertig wird, nachdem du ihn zuletzt geöffnet hast.",
+  "602dd223c3b14835": "ungelesen fertig abgeschlossen Abzeichen gelesen Markierung Seitenleiste"
 }

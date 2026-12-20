@@ -210,6 +210,7 @@ export function createSidebarSortingStrategy(input: {
     }
     const groups: Record<SidebarSection, Row[]> = {
       pinned: [],
+      input: [],
       active: [],
       working: [],
       snoozed: [],

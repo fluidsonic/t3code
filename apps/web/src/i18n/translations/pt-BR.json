@@ -7883,7 +7883,6 @@
   "99b72aeecee88e20": "Falha ao despertar a thread",
   "aaaf9d1c347e7d96": "Falha ao fixar a thread",
   "00659cc1f70ba570": "Falha ao desafixar a thread",
-  "b06495be9eda6e6c": "Falha ao reordenar as threads ativas",
   "dff11c9fb579760b": "Falha ao reordenar as threads fixadas",
   "28aac5ae57d05f80": "Falha ao adiar a thread",
   "4155b76a259950e4": ["Concluir (", ["count"], ")"],
@@ -7951,7 +7950,6 @@
   ],
   "a23adc330fb9a3a3": "Mostrar menos",
   "1c8202dc72ed807c": "Fixadas",
-  "3b9253caa570fffe": "Ativas",
   "abfca5724188e907": "Trabalhando",
   "738ac7479292dfc6": "Adiadas",
   "663f4b255cfd45d7": "Concluídas",
@@ -8956,7 +8954,6 @@
   "c773f8ffc9995bd7": "O servidor deste ambiente ainda não permite desativar a conclusão automática por thread. Atualize o servidor para usar este recurso.",
   "9ade536105186bfc": "O servidor deste ambiente ainda não permite fixar threads. Atualize o servidor para usar Fixar.",
   "9f6d295cdaf7958b": "O servidor deste ambiente ainda não permite reordenar threads fixadas. Atualize o servidor para reordená-las.",
-  "3b890173a6021412": "Atualize o servidor deste ambiente para reordenar as threads ativas.",
   "54604e3f4e62f601": ["Desafixar o grupo \"", ["name"], "\"?"],
   "a7c968e6e1d16e87": "As threads do grupo sairão da seção de fixadas.",
   "d1b05dce314d9c1e": "Desafixar a thread \"esta thread\"?",
@@ -23499,5 +23496,11 @@
   "1b8cfc667adcf52e": "Redefinir abrir conversas na sua última mensagem para o padrão",
   "e49e4b1059a2797c": "rolagem posição âncora pular baixo fim última mensagem resposta início ler",
   "f2e105ed82b1ed6f": "Carregando itens ignorados…",
-  "6b499328e2821246": "Carregar itens ignorados"
+  "6b499328e2821246": "Carregar itens ignorados",
+  "00806ec9aadefaff": "Requer resposta",
+  "4f26000ee62837ed": "Ociosas",
+  "15f5272b95ab2d94": "Marcas de Concluída",
+  "9ac733a4c4d9a8c8": "Redefinir as marcas de Concluída para o padrão",
+  "22d82f60b9fd2a1d": "Marca uma conversa como Concluída na barra lateral quando ela termina depois da última vez que você a abriu.",
+  "602dd223c3b14835": "não lida concluída finalizada selo lida marca barra lateral"
 }

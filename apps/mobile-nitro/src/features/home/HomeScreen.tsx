@@ -10,7 +10,7 @@ import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
   threadGroupHeadingsEqual,
-  threadListInboxReturns,
+  threadListWorkingExits,
   threadListV2LayoutTime,
   type ProjectFolderDot,
   type ThreadListV2GroupHeading,
@@ -226,6 +226,11 @@ type Rows = {
     readonly onPress: () => void;
     readonly sidebarPane: boolean;
   };
+  sectionHeader: {
+    readonly section: "input" | "active";
+    readonly count: number;
+    readonly sidebarPane: boolean;
+  };
   shelf: {
     readonly kind: ShelfKind;
     readonly count: number;
@@ -269,6 +274,13 @@ const chatRenderers: ListRenderers<Rows> = {
     return <ProjectFolderHeader {...headerProps} />;
   },
   projectFolderMore: ({ item }) => <ProjectFolderMoreRow {...item.data} />,
+  sectionHeader: ({ item }) => (
+    <ShelfHeader
+      kind={item.data.section}
+      count={item.data.count}
+      sidebarPane={item.data.sidebarPane}
+    />
+  ),
   shelf: ({ item }) => (
     <ShelfHeader
       kind={item.data.kind}
@@ -341,6 +353,7 @@ function measureChatRows(
     pending: measured("pending"),
     projectFolder: measured("projectFolder"),
     projectFolderMore: measured("projectFolderMore"),
+    sectionHeader: measured("sectionHeader"),
     shelf: measured("shelf"),
     showMore: measured("showMore"),
   };
@@ -396,6 +409,10 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.sidebarPane === right.data.sidebarPane,
   projectFolderMore: (left, right) =>
     left.data.hiddenCount === right.data.hiddenCount &&
+    left.data.sidebarPane === right.data.sidebarPane,
+  sectionHeader: (left, right) =>
+    left.data.section === right.data.section &&
+    left.data.count === right.data.count &&
     left.data.sidebarPane === right.data.sidebarPane,
   shelf: (left, right) =>
     left.data.count === right.data.count &&
@@ -490,11 +507,11 @@ function useThreadListSearchMatches(input: {
 }
 
 /** Takes the grace-expiry version so a memo keyed on it re-observes when a grace ends. */
-function observeInbox(
-  threads: Parameters<typeof threadListInboxReturns.observe>[0],
+function observeWorkingExits(
+  threads: Parameters<typeof threadListWorkingExits.observe>[0],
   _expiredGraceVersion: number,
 ) {
-  return threadListInboxReturns.observe(threads);
+  return threadListWorkingExits.observe(threads);
 }
 
 const STATUS_SHOW_DELAY_MS = 800;
@@ -794,7 +811,6 @@ function ChatsContent() {
   const layoutTime = threadListV2LayoutTime({ threads, now, searchQuery: query });
   const workingShelfEnabled = preferences.workingShelfEnabled;
   const boringSidebarEnabled = preferences.boringSidebarEnabled;
-  const activeReorderDisabled = workingShelfEnabled || boringSidebarEnabled;
   const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
   const { projectFolders, folderScopeByKey } = useMemo(() => {
     if (!boringSidebarEnabled) {
@@ -822,53 +838,45 @@ function ChatsContent() {
     showAllFolderKeys,
   ]);
   // A thread can stop working when the threads change, or when its exit grace expires.
-  const inboxVersion = useSyncExternalStore(
-    threadListInboxReturns.subscribe,
-    threadListInboxReturns.getSnapshot,
+  const exitVersion = useSyncExternalStore(
+    threadListWorkingExits.subscribe,
+    threadListWorkingExits.getSnapshot,
   );
-  const inbox = useMemo(
-    () => observeInbox(workingShelfEnabled && !boringSidebarEnabled ? threads : null, inboxVersion),
-    [threads, workingShelfEnabled, boringSidebarEnabled, inboxVersion],
+  const { isWorking } = useMemo(
+    () =>
+      observeWorkingExits(
+        workingShelfEnabled && !boringSidebarEnabled ? threads : null,
+        exitVersion,
+      ),
+    [threads, workingShelfEnabled, boringSidebarEnabled, exitVersion],
   );
-  const {
-    settlementEnvironmentIds,
-    snoozeEnvironmentIds,
-    pinReorderEnvironmentIds,
-    activeReorderEnvironmentIds,
-  } = listEnvironments;
-  const moveAvailability = useMemo(() => {
-    const sections = activeReorderDisabled
-      ? (["pinned"] as const)
-      : (["pinned", "active"] as const);
-    return new Map(
-      sections.flatMap((section) => [
-        ...computeThreadMoveAvailability({
-          allThreads: threads,
-          section,
-          reorderableEnvironmentIds:
-            section === "pinned" ? pinReorderEnvironmentIds : activeReorderEnvironmentIds,
+  const { settlementEnvironmentIds, snoozeEnvironmentIds, pinReorderEnvironmentIds } =
+    listEnvironments;
+  const moveAvailability = useMemo(
+    () =>
+      computeThreadMoveAvailability({
+        allThreads: threads,
+        section: "pinned",
+        reorderableEnvironmentIds: pinReorderEnvironmentIds,
+        pendingOrder,
+        ordered: getThreadListV2OrderedSection({
+          threads,
+          section: "pinned",
           pendingOrder,
-          ordered: getThreadListV2OrderedSection({
-            threads,
-            section,
-            pendingOrder,
-            now: layoutTime,
-            settlementEnvironmentIds,
-            snoozeEnvironmentIds,
-          }),
+          now: layoutTime,
+          settlementEnvironmentIds,
+          snoozeEnvironmentIds,
         }),
-      ]),
-    );
-  }, [
-    activeReorderDisabled,
-    threads,
-    pinReorderEnvironmentIds,
-    activeReorderEnvironmentIds,
-    pendingOrder,
-    layoutTime,
-    settlementEnvironmentIds,
-    snoozeEnvironmentIds,
-  ]);
+      }),
+    [
+      threads,
+      pinReorderEnvironmentIds,
+      pendingOrder,
+      layoutTime,
+      settlementEnvironmentIds,
+      snoozeEnvironmentIds,
+    ],
+  );
   const {
     threadListWorkingShelfExpanded: workingShelfExpanded,
     threadListSnoozedShelfExpanded: snoozedShelfExpanded,
@@ -899,8 +907,7 @@ function ChatsContent() {
         workingShelfEnabled,
         workingShelfExpanded,
         projectFolders,
-        inboxReturnAt: inbox.returnedAt,
-        isWorking: inbox.isWorking,
+        isWorking,
         snoozedShelfExpanded,
         settledShelfExpanded,
         selectedThreadKey,
@@ -923,7 +930,7 @@ function ChatsContent() {
       workingShelfEnabled,
       workingShelfExpanded,
       projectFolders,
-      inbox,
+      isWorking,
       snoozedShelfExpanded,
       settledShelfExpanded,
       toggledGroupKeys,
@@ -947,22 +954,14 @@ function ChatsContent() {
   const items = useMemo(
     () =>
       buildThreadListV2ListItems({
-        items: layout.items,
+        ...layout,
         pendingTasks,
-        projectFolders: layout.projectFolders,
-        workingCount: layout.workingCount,
         workingShelfExpanded,
-        workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
-        snoozedCount: layout.snoozedCount,
         snoozedShelfExpanded,
-        snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
-        settledCount: layout.settledCount,
         settledShelfExpanded,
-        settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
         snoozeLabelNow,
         snoozeEnvironmentIds,
         moveAvailability,
-        groupHeadings: layout.groupHeadings,
         resolve: m,
       }),
     [
@@ -1151,9 +1150,8 @@ function ChatsContent() {
           listEnvironments.autoSettleOptOutEnvironmentIds.has(environmentId),
         titleRegenerationSupported:
           listEnvironments.titleRegenerationEnvironmentIds.has(environmentId),
-        reorderSupported: pinned
-          ? pinReorderEnvironmentIds.has(environmentId)
-          : !activeReorderDisabled && activeReorderEnvironmentIds.has(environmentId),
+        reorderSupported:
+          pinned && thread.pinnedAt != null && pinReorderEnvironmentIds.has(environmentId),
         // Only rows listed for their messages show one.
         searchMatch: layout.contentOnlyThreadKeys.has(matchKey)
           ? searchMatches.get(matchKey)
@@ -1181,8 +1179,6 @@ function ChatsContent() {
       settlementEnvironmentIds,
       snoozeEnvironmentIds,
       pinReorderEnvironmentIds,
-      activeReorderDisabled,
-      activeReorderEnvironmentIds,
       layout.contentOnlyThreadKeys,
       searchMatches,
       rowSearchQuery,
@@ -1424,6 +1420,12 @@ function ChatsContent() {
             sidebarPane: inSidebar,
             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
           },
+        });
+      } else if (entry.type === "v2-section-header") {
+        listRows.push({
+          type: "sectionHeader",
+          key: entry.key,
+          data: { section: entry.section, count: entry.count, sidebarPane: inSidebar },
         });
       } else {
         const kind: ShelfKind =

@@ -7883,7 +7883,6 @@
   "99b72aeecee88e20": "No se pudo reactivar el hilo",
   "aaaf9d1c347e7d96": "No se pudo fijar el hilo",
   "00659cc1f70ba570": "No se pudo desfijar el hilo",
-  "b06495be9eda6e6c": "No se pudieron reordenar los hilos activos",
   "dff11c9fb579760b": "No se pudieron reordenar los hilos fijados",
   "28aac5ae57d05f80": "No se pudo posponer el hilo",
   "4155b76a259950e4": ["Resolver (", ["count"], ")"],
@@ -7951,7 +7950,6 @@
   ],
   "a23adc330fb9a3a3": "Mostrar menos",
   "1c8202dc72ed807c": "Fijados",
-  "3b9253caa570fffe": "Activos",
   "abfca5724188e907": "En curso",
   "738ac7479292dfc6": "Pospuestos",
   "663f4b255cfd45d7": "Resueltos",
@@ -8919,7 +8917,6 @@
   "c773f8ffc9995bd7": "El servidor de este entorno aún no permite desactivar la resolución automática por hilo. Actualiza el servidor para usarlo.",
   "9ade536105186bfc": "El servidor de este entorno aún no permite fijar hilos. Actualiza el servidor para usar Fijar.",
   "9f6d295cdaf7958b": "El servidor de este entorno aún no permite reordenar los hilos fijados. Actualiza el servidor para reordenarlos.",
-  "3b890173a6021412": "Actualiza el servidor de este entorno para reordenar los hilos activos.",
   "54604e3f4e62f601": ["¿Desfijar el grupo \"", ["name"], "\"?"],
   "a7c968e6e1d16e87": "Esto sacará los hilos del grupo de tu sección de fijados.",
   "d1b05dce314d9c1e": "¿Desfijar el hilo \"este hilo\"?",
@@ -23490,5 +23487,11 @@
   "1b8cfc667adcf52e": "Restablecer abrir los hilos en tu último mensaje",
   "e49e4b1059a2797c": "desplazamiento posición anclar saltar abajo final último mensaje respuesta inicio leer",
   "f2e105ed82b1ed6f": "Cargando elementos omitidos…",
-  "6b499328e2821246": "Cargar elementos omitidos"
+  "6b499328e2821246": "Cargar elementos omitidos",
+  "00806ec9aadefaff": "Requiere respuesta",
+  "4f26000ee62837ed": "Inactivos",
+  "15f5272b95ab2d94": "Marcas de Terminada",
+  "9ac733a4c4d9a8c8": "Restablecer las marcas de Terminada al valor predeterminado",
+  "22d82f60b9fd2a1d": "Marca un hilo como Terminada en la barra lateral cuando termina después de la última vez que lo abriste.",
+  "602dd223c3b14835": "no leído terminado completado insignia leído marca barra lateral"
 }

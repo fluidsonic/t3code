@@ -8651,7 +8651,6 @@
   "99b72aeecee88e20": "Nie udało się wybudzić wątku",
   "aaaf9d1c347e7d96": "Nie udało się przypiąć wątku",
   "00659cc1f70ba570": "Nie udało się odpiąć wątku",
-  "b06495be9eda6e6c": "Nie udało się zmienić kolejności aktywnych wątków",
   "dff11c9fb579760b": "Nie udało się zmienić kolejności przypiętych wątków",
   "28aac5ae57d05f80": "Nie udało się uśpić wątku",
   "4155b76a259950e4": ["Dokończ (", ["count"], ")"],
@@ -8725,7 +8724,6 @@
   ],
   "a23adc330fb9a3a3": "Pokaż mniej",
   "1c8202dc72ed807c": "Przypięte",
-  "3b9253caa570fffe": "Aktywne",
   "abfca5724188e907": "Pracujące",
   "738ac7479292dfc6": "Uśpione",
   "663f4b255cfd45d7": "Dokończone",
@@ -9880,7 +9878,6 @@
   "c773f8ffc9995bd7": "Serwer tego środowiska nie obsługuje jeszcze wyłączania automatycznego dokańczania per wątek. Zaktualizuj serwer, aby z tego korzystać.",
   "9ade536105186bfc": "Serwer tego środowiska nie obsługuje jeszcze przypinania. Zaktualizuj serwer, aby użyć Przypnij.",
   "9f6d295cdaf7958b": "Serwer tego środowiska nie obsługuje jeszcze zmieniania kolejności przypiętych wątków. Zaktualizuj serwer, aby zmieniać kolejność przypięć.",
-  "3b890173a6021412": "Zaktualizuj serwer tego środowiska, aby zmieniać kolejność aktywnych wątków.",
   "54604e3f4e62f601": ["Odpiąć grupę \"", ["name"], "\"?"],
   "a7c968e6e1d16e87": "To przeniesie wątki grupy poza sekcję przypiętych.",
   "d1b05dce314d9c1e": "Odepnąć wątek \\\"ten wątek\\\"?",
@@ -25171,5 +25168,11 @@
   "1b8cfc667adcf52e": "Przywróć domyślne otwieranie wątków od ostatniej wiadomości",
   "e49e4b1059a2797c": "przewijanie pozycja kotwica skok dół koniec ostatnia wiadomość odpowiedź początek czytanie",
   "f2e105ed82b1ed6f": "Wczytywanie pominiętych elementów…",
-  "6b499328e2821246": "Wczytaj pominięte elementy"
+  "6b499328e2821246": "Wczytaj pominięte elementy",
+  "00806ec9aadefaff": "Wymaga odpowiedzi",
+  "4f26000ee62837ed": "Bezczynne",
+  "15f5272b95ab2d94": "Znaczniki Gotowe",
+  "9ac733a4c4d9a8c8": "Zresetuj znaczniki Gotowe do domyślnych",
+  "22d82f60b9fd2a1d": "Oznacz wątek jako Gotowe na pasku bocznym, gdy skończy się po Twoim ostatnim otwarciu.",
+  "602dd223c3b14835": "nieprzeczytane gotowe zakończone odznaka przeczytane znacznik pasek boczny"
 }

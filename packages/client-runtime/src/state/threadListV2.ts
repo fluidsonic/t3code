@@ -20,7 +20,7 @@ import {
   resolveThreadProviderStack,
   type EnvironmentThreadShell,
 } from "./models.ts";
-import { createInboxReturnTracker } from "./threadInbox.ts";
+import { createWorkingExitTracker } from "./threadInbox.ts";
 import { threadLimitRecoveryOwnsSnooze } from "./threadExecution.ts";
 import { threadHandoffClosesComposer } from "./peerLinks.ts";
 import {
@@ -54,7 +54,6 @@ import {
 import {
   resolveSettledThreadTimestamp,
   resolveThreadActivityTimestamp,
-  sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
 } from "./threadSort.ts";
 import {
@@ -119,7 +118,7 @@ export function relativeTime(
   return resolve(msg({ context: "compact elapsed days" })`${{ count: String(deltaDays) }}d`);
 }
 
-export const threadListInboxReturns = createInboxReturnTracker();
+export const threadListWorkingExits = createWorkingExitTracker();
 
 function resolveThreadListV2ProviderStack(
   thread: Pick<EnvironmentThreadShell, "providerInstanceHistory" | "modelSelection" | "runtime">,
@@ -452,9 +451,10 @@ export const resolveThreadListV2Status = resolveThreadListStatus;
 
 export const resolveThreadListV2RowStatus = resolveThreadListRowStatus;
 
+/** Pinned in list order, for Move up and Move down. Other sections sort themselves. */
 export function getThreadListV2OrderedSection(input: {
   readonly threads: readonly EnvironmentThreadShell[];
-  readonly section: "pinned" | "active";
+  readonly section: "pinned";
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly now: string;
   readonly delegatedUnderParent?: ReadonlySet<string>;
@@ -479,21 +479,13 @@ export function getThreadListV2OrderedSection(input: {
       input.section
     );
   });
-  const ordered =
-    input.section === "pinned"
-      ? sortPinnedThreadsByOrderKey(threads)
-      : sortActiveThreadsByOrderKey(threads, undefined, visible);
+  const ordered = sortPinnedThreadsByOrderKey(threads);
   const pending =
     input.pendingOrder?.section === input.section
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
       : null;
   // Moves plan against the visible order, which keeps group members together.
-  return [
-    ...adjacentGroupMembers(
-      applyPendingThreadOrder(ordered, input.section, pending),
-      input.section !== "pinned",
-    ),
-  ];
+  return [...adjacentGroupMembers(applyPendingThreadOrder(ordered, input.section, pending))];
 }
 
 export type ThreadListV2Variant = "card" | "slim" | "folder";
@@ -546,7 +538,7 @@ export function resolveProjectFolderDot(
 }
 
 /** Group active threads into boring-mode project folders and slice each folder's preview. */
-export function buildProjectFolderSections(input: {
+function buildProjectFolderSections(input: {
   readonly projectFolders: ThreadListV2ProjectFolders;
   readonly activeThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly startIndex: number;
@@ -645,7 +637,7 @@ export function threadGroupHeadingsEqual(a: ThreadListV2GroupHeading, b: ThreadL
  * theirs. A collapsed group still lists the selected thread. `loaded` is every loaded thread of
  * the shelf when `threads` shows part of it.
  */
-export function layoutThreadGroupSection(input: {
+function layoutThreadGroupSection(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly loaded?: ReadonlyArray<EnvironmentThreadShell>;
   readonly section: ThreadListSection;
@@ -729,6 +721,14 @@ export interface ThreadListV2Layout {
   readonly hiddenSettledCount: number;
   /** The settled rows the shelf may list, before its visible limit. */
   readonly listedSettledThreads: ReadonlyArray<EnvironmentThreadShell>;
+  /** Where Input needed starts, or null when no thread waits on the user. */
+  readonly inputHeaderIndex?: number | null;
+  /** Where Input needed ends; collapsed groups list fewer rows than `inputCount`. */
+  readonly inputEndIndex?: number;
+  readonly inputCount?: number;
+  /** Where the Idle header sits: after Pinned or Input needed rows, outside project folders. */
+  readonly idleHeaderIndex?: number | null;
+  readonly idleCount?: number;
   readonly workingCount: number;
   readonly workingShelfHeaderIndex: number | null;
   readonly snoozedCount: number;
@@ -772,6 +772,13 @@ export interface ThreadListV2PendingListItem<
   readonly pendingTask: P;
   readonly showPendingDivider: boolean;
   readonly showTrailingDivider: boolean;
+}
+
+export interface ThreadListV2SectionHeaderListItem {
+  readonly type: "v2-section-header";
+  readonly key: "v2-input-header" | "v2-active-header";
+  readonly section: "input" | "active";
+  readonly count: number;
 }
 
 export interface ThreadListV2WorkingShelfListItem {
@@ -822,6 +829,7 @@ export type ThreadListV2ListItem<P extends ThreadListPendingTask = ThreadListPen
   | ThreadListV2PendingListItem<P>
   | ThreadListV2ProjectFolderListItem
   | ThreadListV2ProjectFolderMoreListItem
+  | ThreadListV2SectionHeaderListItem
   | ThreadListV2WorkingShelfListItem
   | ThreadListV2SnoozedShelfListItem
   | ThreadListV2SettledShelfListItem;
@@ -893,7 +901,10 @@ export function withThreadGroupHeadings<Row>(
   sections: ReadonlyArray<ThreadListSection>,
   toItem: (heading: ThreadListV2GroupHeading) => ThreadListV2GroupListItem,
 ): Array<Row | ThreadListV2GroupListItem> {
-  const listed = headings.filter((placement) => sections.includes(placement.heading.section));
+  // A section split across calls must not repeat headings that sit before `start`.
+  const listed = headings.filter(
+    (placement) => placement.index >= start && sections.includes(placement.heading.section),
+  );
   if (listed.length === 0) return rows.slice(start, end);
   const out: Array<Row | ThreadListV2GroupListItem> = [];
   let next = 0;
@@ -950,6 +961,12 @@ export function threadListV2ListItemsAreEqual<P extends ThreadListPendingTask>(
     case "v2-project-folder":
     case "v2-project-folder-more":
       return projectFolderListItemsAreEqual(previous, item);
+    case "v2-section-header":
+      return (
+        previous.type === "v2-section-header" &&
+        previous.section === item.section &&
+        previous.count === item.count
+      );
     case "v2-working-shelf":
       return (
         previous.type === "v2-working-shelf" &&
@@ -1001,6 +1018,11 @@ export function buildThreadListV2ListItems<P extends ThreadListPendingTask>(inpu
   readonly items: ReadonlyArray<ThreadListV2Item>;
   readonly pendingTasks: ReadonlyArray<P>;
   readonly projectFolders?: ThreadListV2Layout["projectFolders"];
+  readonly inputCount?: number;
+  readonly inputHeaderIndex?: number | null;
+  readonly inputEndIndex?: number;
+  readonly idleCount?: number;
+  readonly idleHeaderIndex?: number | null;
   readonly workingCount?: number;
   readonly workingShelfExpanded?: boolean;
   readonly workingShelfHeaderIndex?: number | null;
@@ -1088,19 +1110,41 @@ export function buildThreadListV2ListItems<P extends ThreadListPendingTask>(inpu
   const section = (start: number, end: number, sections: ReadonlyArray<ThreadListSection>) =>
     withThreadGroupHeadings(threadItems, start, end, headings, sections, toGroupItem);
   const folders = input.projectFolders;
-  // Folders list only the active section, whose rows have no headings.
-  const pinnedEnd = folders?.[0]?.startIndex ?? activeEnd;
-  const result: ThreadListV2ListItem<P>[] = [
-    ...pendingItems,
-    ...(folders != null
-      ? [
-          ...section(0, pinnedEnd, ["pinned"]),
-          ...spliceProjectFolderListItems(threadItems, activeEnd, folders, shelfDisabled).slice(
-            pinnedEnd,
-          ),
-        ]
-      : section(0, activeEnd, ["pinned", "active"])),
-  ];
+  const inputCount = input.inputCount ?? 0;
+  const inputStart = inputCount > 0 ? (input.inputHeaderIndex ?? null) : null;
+  const inputEnd = inputStart === null ? 0 : (input.inputEndIndex ?? inputStart);
+  const idleCount = input.idleCount ?? 0;
+  const idleStart = idleCount > 0 ? (input.idleHeaderIndex ?? null) : null;
+  const header = (
+    section: ThreadListV2SectionHeaderListItem["section"],
+    count: number,
+  ): ThreadListV2SectionHeaderListItem => ({
+    type: "v2-section-header",
+    key: section === "input" ? "v2-input-header" : "v2-active-header",
+    section,
+    count,
+  });
+  const result: ThreadListV2ListItem<P>[] = [...pendingItems];
+  const headedStart = inputStart ?? idleStart;
+  if (headedStart !== null) result.push(...section(0, headedStart, ["pinned"]));
+  if (inputStart !== null) {
+    result.push(header("input", inputCount));
+    result.push(...section(inputStart, inputEnd, ["input"]));
+  }
+  if (idleStart !== null) result.push(header("active", idleCount));
+  const rest = idleStart ?? inputEnd;
+  // Folders list only the Idle section, whose rows have no headings.
+  if (folders != null) {
+    const folderStart = folders[0]?.startIndex ?? activeEnd;
+    result.push(...section(rest, folderStart, ["pinned"]));
+    result.push(
+      ...spliceProjectFolderListItems(threadItems, activeEnd, folders, shelfDisabled).slice(
+        folderStart,
+      ),
+    );
+  } else {
+    result.push(...section(rest, activeEnd, ["pinned", "active"]));
+  }
   if (workingShelfHeaderIndex !== null && workingCount > 0) {
     result.push({
       type: "v2-working-shelf",
@@ -1172,7 +1216,6 @@ export function buildThreadListV2Items(input: {
   readonly workingShelfExpanded?: boolean;
   readonly projectFolders?: ThreadListV2ProjectFolders | null;
   readonly isWorking?: (thread: EnvironmentThreadShell) => boolean;
-  readonly inboxReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
   readonly snoozedShelfExpanded?: boolean;
   readonly settledShelfExpanded?: boolean;
   readonly selectedThreadKey?: string | null;
@@ -1212,9 +1255,7 @@ export function buildThreadListV2Items(input: {
     snoozeEnvironmentIds: input.snoozeEnvironmentIds,
     queuedThreadKeys: input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined,
     workingShelfEnabled,
-    sortActiveBySend: projectFolders !== null,
     isWorking: input.isWorking,
-    inboxReturnAt: input.inboxReturnAt,
     sortSettled: sortSettledThreadsReusingLast,
   });
 
@@ -1278,13 +1319,7 @@ export function buildThreadListV2Items(input: {
   const orderedPinned = adjacentGroupMembers(
     applyPendingThreadOrder(partition.pinnedThreads, "pinned", pending),
   );
-  const orderedActive =
-    projectFolders !== null || workingShelfEnabled
-      ? partition.activeThreads
-      : adjacentGroupMembers(
-          applyPendingThreadOrder(partition.activeThreads, "active", pending),
-          true,
-        );
+  const orderedActive = partition.activeThreads;
   const selectedThreadKey = input.selectedThreadKey ?? null;
   const shelves = deriveThreadListShelves({
     workingThreads: partition.workingThreads,
@@ -1336,6 +1371,9 @@ export function buildThreadListV2Items(input: {
     }
   };
   push("pinned", orderedPinned, { variant: "card", snoozed: false, pinned: true });
+  const inputHeaderIndex = partition.inputThreads.length > 0 ? items.length : null;
+  push("input", partition.inputThreads, { variant: "card", snoozed: false, pinned: false });
+  const inputEndIndex = items.length;
   let folders: ThreadListV2ProjectFolder[] | null = null;
   if (projectFolders !== null) {
     const built = buildProjectFolderSections({
@@ -1349,6 +1387,13 @@ export function buildThreadListV2Items(input: {
   } else {
     push("active", orderedActive, { variant: "card", snoozed: false, pinned: false });
   }
+  // Collapsed groups can leave Pinned or Input needed without rows, so count threads.
+  const idleHeaderIndex =
+    projectFolders === null &&
+    orderedActive.length > 0 &&
+    orderedPinned.length + partition.inputThreads.length > 0
+      ? inputEndIndex
+      : null;
   const workingShelfHeaderIndex = shelves.workingCount > 0 ? items.length : null;
   push(
     "working",
@@ -1379,6 +1424,11 @@ export function buildThreadListV2Items(input: {
     projectFolders: folders,
     hiddenSettledCount: shelves.hiddenSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,
+    inputHeaderIndex,
+    inputEndIndex,
+    inputCount: partition.inputThreads.length,
+    idleHeaderIndex,
+    idleCount: orderedActive.length,
     workingCount: shelves.workingCount,
     workingShelfHeaderIndex,
     snoozedCount: shelves.snoozedCount,
