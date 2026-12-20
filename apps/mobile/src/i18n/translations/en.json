@@ -452,7 +452,6 @@
   "886e14ffa9ebceea": "Sends on reconnect",
   "a71dbfe78544267d": ["Delete ", ["title"]],
   "f633934087f0e639": "Pinned",
-  "ea787f86d6102a07": "Active",
   "0cf13c0cce4c25bc": "Snoozed",
   "f8d9f7cd7fdae259": "Settled",
   "0a85b907cb9dc873": "Done",
@@ -1558,7 +1557,6 @@
   "dc07aa37cbf0c321": "Project grouping",
   "8350874538c8d96b": "Used by Settings → Projects.",
   "6274c9c302ffafc6": "Sidebar",
-  "b7b0662e634f2b0f": "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
   "557a6e22489fb58d": "Working section",
   "27f6fc207e47123e": ["Organize threads into project folders, similar to ", ["claudeCode"], " and ", ["codex"], "."],
   "bd96d1be6b0a3e4e": "New threads",
@@ -6082,7 +6080,6 @@
   "7a9aecbb0df4bf6b": ["Move ", ["item"], " to ", ["line"]],
   "2c1b72057929c0eb": ["Remove ", ["item"]],
   "bd1801b4c1402c9f": "Auto-settle defaults differ",
-  "a39859173ceced06": "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
   "3a260203f2c67208": "Reports go to the T3 team. A report you ask for is shown to you first in a card, with an outline of recent turns. Turn on Include the conversation there to add the messages of the turns the report is about.",
   "dd96626316161779": ["Download ", ["model"], "?"],
   "99efdf5c165f63db": [["environment"], " will download ", ["size"], " and use it as its transcription model."],
@@ -8135,5 +8132,8 @@
   "57dc123a383c3d0f": [["count"], " working"],
   "2489aef3d8315cca": "Shows its request in the captain's chat",
   "883a983b7d95bde8": "Runs this thread",
-  "62231e7cc643ba4d": "Start an ordinary thread"
+  "62231e7cc643ba4d": "Start an ordinary thread",
+  "4f26000ee62837ed": "Idle",
+  "00806ec9aadefaff": "Input needed",
+  "9c95c3b0210d8603": "Show working and monitoring threads in a separate section. Threads that need your input appear above Idle."
 }

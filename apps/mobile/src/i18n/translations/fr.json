@@ -452,7 +452,6 @@
   "886e14ffa9ebceea": "Envoi à la reconnexion",
   "a71dbfe78544267d": ["Supprimer ", ["title"]],
   "f633934087f0e639": "Épinglés",
-  "ea787f86d6102a07": "Actifs",
   "0cf13c0cce4c25bc": "Reportés",
   "f8d9f7cd7fdae259": "Clos",
   "0a85b907cb9dc873": "Terminé",
@@ -1558,7 +1557,6 @@
   "dc07aa37cbf0c321": "Regroupement des projets",
   "8350874538c8d96b": "Utilisé par Paramètres → Projets.",
   "6274c9c302ffafc6": "Barre latérale",
-  "b7b0662e634f2b0f": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la liste quand ils ont besoin de vous. Tant que l’option est activée, les fils actifs sont triés par date et ne peuvent pas être déplacés.",
   "557a6e22489fb58d": "Section En cours",
   "27f6fc207e47123e": ["Organise les fils en dossiers de projet, comme dans ", ["claudeCode"], " et ", ["codex"], "."],
   "bd96d1be6b0a3e4e": "Nouveaux fils",
@@ -6586,7 +6584,6 @@
   "7a9aecbb0df4bf6b": ["Déplacer ", ["item"], " vers ", ["line"]],
   "2c1b72057929c0eb": ["Retirer ", ["item"]],
   "bd1801b4c1402c9f": "Les valeurs par défaut de clôture automatique diffèrent",
-  "a39859173ceced06": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la liste quand ils ont besoin de vous. Tant que l’option est activée, les fils actifs sont triés par date et ne peuvent pas être déplacés.",
   "3a260203f2c67208": "Les rapports sont envoyés à l'équipe T3. Un rapport demandé vous est d'abord présenté dans une carte, avec un résumé des derniers tours. Activez « Inclure la conversation » dans cette carte pour ajouter les messages des tours concernés par le rapport.",
   "dd96626316161779": ["Télécharger ", ["model"], " ?"],
   "99efdf5c165f63db": [["environment"], " va télécharger ", ["size"], " et l’utiliser comme modèle de transcription."],
@@ -8641,5 +8638,8 @@
   "57dc123a383c3d0f": [["count"], " en cours"],
   "2489aef3d8315cca": "Affiche sa demande dans la discussion du capitaine",
   "883a983b7d95bde8": "Dirige ce fil",
-  "62231e7cc643ba4d": "Démarrer un fil ordinaire"
+  "62231e7cc643ba4d": "Démarrer un fil ordinaire",
+  "4f26000ee62837ed": "Inactifs",
+  "00806ec9aadefaff": "Réponse requise",
+  "9c95c3b0210d8603": "Afficher les fils en cours et en surveillance dans une section distincte. Les fils qui attendent votre réponse apparaissent au-dessus de « Inactifs »."
 }
