@@ -4,8 +4,8 @@
  * so the server places an agent-issued pin the same way a client pin is placed.
  */
 const PIN_ORDER_DIGITS = "abcdefghijklmnopqrstuvwxyz";
-/** Prefix of a tier that sorts before every plain key (see `activeThreadSortKey`). */
-export const LEADING_ORDER_TIER = "0";
+/** Legacy Active keys use a tier that sorts before every plain key. */
+const LEADING_ORDER_TIER = "0";
 
 function isValidPinOrderKey(key: string): boolean {
   if (key.startsWith(LEADING_ORDER_TIER)) key = key.slice(LEADING_ORDER_TIER.length);
