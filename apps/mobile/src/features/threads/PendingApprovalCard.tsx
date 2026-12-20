@@ -97,6 +97,11 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
           ? m(PUSH_HOOKS_APPROVAL_QUESTION)
           : (props.approval.appName ?? m(APPROVAL_KIND_LABELS[props.approval.requestKind]))}
       </Text>
+      {props.approval.explanation ? (
+        <Text selectable className="font-sans text-sm leading-normal text-foreground-muted">
+          {props.approval.explanation}
+        </Text>
+      ) : null}
       {pushHooks ? (
         <View className="gap-1.5">
           {pushHooksApprovalRows(pushHooks, m).map((row, index) => (
@@ -128,11 +133,6 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
             </>
           ) : null}
         </>
-      ) : null}
-      {props.approval.explanation ? (
-        <Text selectable className="font-sans text-sm leading-normal text-foreground-muted">
-          {props.approval.explanation}
-        </Text>
       ) : null}
       {props.approval.reason ? (
         <Text className="font-sans text-xs leading-normal text-warning-foreground">
