@@ -8581,5 +8581,12 @@
   "bd119eaca90fe559": ["Zostaną wylogowani: ", ["clients"], "."],
   "33a463528e3f883a": "Nieużyte linki parowania też przestaną działać.",
   "bac62ec12d456c64": "Uruchamiaj z każdą sesją",
-  "18865b1ff5d8d40d": "W przeciwnym razie agenci uruchamiają go przy pierwszym użyciu jednego z jego narzędzi. Włącz dla serwera, który obserwuje pliki lub otwiera port."
+  "18865b1ff5d8d40d": "W przeciwnym razie agenci uruchamiają go przy pierwszym użyciu jednego z jego narzędzi. Włącz dla serwera, który obserwuje pliki lub otwiera port.",
+  "dff62358214c4f06": "Rozwiń zatwierdzenie",
+  "82f00641ec7dd22c": "Zwiń zatwierdzenie",
+  "c9abb1f1d73b02f5": "Zatwierdzenie polecenia",
+  "477d148a74f0ac47": "Zatwierdzenie zmiany pliku",
+  "869abeccaab20e89": "Zatwierdzenie odczytu pliku",
+  "aeb4576691e3b4e5": "Zatwierdzenie uprawnienia aplikacji",
+  "d59f43c16eeb635a": "Zatwierdzenie dostępu aplikacji"
 }
