@@ -28,7 +28,7 @@ import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 const REPO = process.env.T3_FORK_REPO ?? join(process.env.HOME ?? "", "Documents/t3-code-fork");
@@ -431,6 +431,8 @@ function buildAndroid(version: string): string | null {
   const android = join(mobile, "android");
   const androidEnv = {
     ...env,
+    // A scheduled run doesn't get the login shell's ANDROID_HOME; Android Studio installs the SDK here.
+    ANDROID_HOME: env.ANDROID_HOME ?? join(homedir(), "Library/Android/sdk"),
     APP_VARIANT: "production",
     EXPO_NO_GIT_STATUS: "1",
     T3CODE_MOBILE_APP_NAME: PRODUCT_NAME,
