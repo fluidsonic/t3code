@@ -170,7 +170,6 @@ vi.mock("../../state/threads", () => ({
         "pin",
         "unpin",
         "reorderPin",
-        "reorderActive",
         "updateMetadata",
         "regenerateTitle",
         "markUnread",
@@ -354,15 +353,6 @@ describe("thread reorder connection availability", () => {
     expect(new Set(state.requests.map(({ environmentId }) => environmentId))).toEqual(
       new Set([primaryEnvironmentId, otherEnvironmentId]),
     );
-  });
-
-  it("moves an active thread past a cached offline neighbor by writing only itself", async () => {
-    const moved = offlineNeighborCase(null);
-
-    expect(await useThreadListActions().moveThread(moved, "up")).toBe(true);
-    expect(state.requests).toEqual([
-      expect.objectContaining({ action: "reorderActive", environmentId: primaryEnvironmentId }),
-    ]);
   });
 });
 

@@ -327,24 +327,20 @@ describe("search lists ranked matches", () => {
 });
 
 describe("getThreadListOrderedSection", () => {
-  it("uses each saved order and excludes settled, snoozed, and archived rows", () => {
+  it("uses saved pin order and excludes idle, settled, snoozed, and archived rows", () => {
     const threads = [
-      makeThread({ id: ThreadId.make("active-later"), title: "Later", activeOrderKey: "t" }),
-      makeThread({ id: ThreadId.make("active-first"), title: "First", activeOrderKey: "f" }),
       makeThread({ id: ThreadId.make("active-new"), title: "New" }),
       makeThread({
         id: ThreadId.make("pinned-later"),
         title: "Pinned later",
         pinnedAt: NOW,
         pinOrderKey: "t",
-        activeOrderKey: "f",
       }),
       makeThread({
         id: ThreadId.make("pinned-first"),
         title: "Pinned first",
         pinnedAt: NOW,
         pinOrderKey: "f",
-        activeOrderKey: "t",
       }),
       makeThread({ id: ThreadId.make("settled"), title: "Settled", settledOverride: "settled" }),
       makeThread({ id: ThreadId.make("archived"), title: "Archived", archivedAt: NOW }),
@@ -362,11 +358,6 @@ describe("getThreadListOrderedSection", () => {
         snoozedAt: NOW,
       }),
     ];
-    expect(
-      getThreadListOrderedSection({ threads, section: "active", now: NOW }).map(
-        (thread) => thread.id,
-      ),
-    ).toEqual(["active-new", "active-first", "active-later"]);
     expect(
       getThreadListOrderedSection({ threads, section: "pinned", now: NOW }).map(
         (thread) => thread.id,
@@ -398,7 +389,7 @@ describe("buildThreadListItems", () => {
       now: NOW,
     });
 
-    expect(layout.items.map((item) => item.thread.id)).toEqual(["active", "woken"]);
+    expect(layout.items.map((item) => item.thread.id)).toEqual(["woken", "active"]);
     expect(layout.snoozedCount).toBe(1);
   });
 
@@ -843,16 +834,16 @@ describe("buildThreadListRowItems", () => {
 });
 
 describe("pending mobile thread moves", () => {
-  function fixture(section: "active" | "pinned" = "active") {
+  function fixture() {
     const rows = ["a", "b", "c"].map((id, index) =>
       makeThread({
         id: ThreadId.make(id),
         title: id === "a" ? "hidden" : "match",
         createdAt: `2026-06-01T0${3 - index}:00:00.000Z`,
-        pinnedAt: section === "pinned" ? `2026-06-01T0${3 - index}:00:00.000Z` : null,
+        pinnedAt: NOW,
       }),
     );
-    const ordered = getThreadListOrderedSection({ threads: rows, section, now: NOW });
+    const ordered = getThreadListOrderedSection({ threads: rows, section: "pinned", now: NOW });
     const orderedIds = ordered.map((row) => `${row.environmentId}:${row.id}`);
     const movedId = orderedIds[2]!;
     const assignments = planPinnedReorder({
@@ -861,7 +852,7 @@ describe("pending mobile thread moves", () => {
       movedId,
     })!;
     const pending = createPendingThreadOrder({
-      section,
+      section: "pinned",
       ordered,
       movedId,
       direction: "up",
@@ -870,10 +861,7 @@ describe("pending mobile thread moves", () => {
     const update = (current: EnvironmentThreadShell[], assignment: (typeof assignments)[number]) =>
       current.map((row) =>
         `${row.environmentId}:${row.id}` === assignment.id
-          ? {
-              ...row,
-              [section === "pinned" ? "pinOrderKey" : "activeOrderKey"]: assignment.orderKey,
-            }
+          ? { ...row, pinOrderKey: assignment.orderKey }
           : row,
       );
     return { rows, assignments, pending, update };
@@ -893,27 +881,24 @@ describe("pending mobile thread moves", () => {
     }).items.map((item) => item.thread.id);
   }
 
-  it.each(["active"] as const)(
-    "holds %s order through every intermediate key upsert",
-    (section) => {
-      const { rows, assignments, pending, update } = fixture(section);
-      let current = rows;
-      let hold: PendingThreadOrder | null = pending;
-      const desired = pending.orderedIds.map((id) => id.split(":")[1]);
+  it("holds pinned order through every intermediate key upsert", () => {
+    const { rows, assignments, pending, update } = fixture();
+    let current = rows;
+    let hold: PendingThreadOrder | null = pending;
+    const desired = pending.orderedIds.map((id) => id.split(":")[1]);
+    expect(layout(current, hold)).toEqual(desired);
+    for (const assignment of assignments) {
+      current = update(current, assignment);
+      hold = reconcilePendingThreadOrder(
+        hold!,
+        getThreadListOrderedSection({ threads: current, section: "pinned", now: NOW }),
+      );
+      expect(hold).not.toBeNull();
       expect(layout(current, hold)).toEqual(desired);
-      for (const assignment of assignments) {
-        current = update(current, assignment);
-        hold = reconcilePendingThreadOrder(
-          hold!,
-          getThreadListOrderedSection({ threads: current, section, now: NOW }),
-        );
-        expect(hold).not.toBeNull();
-        expect(layout(current, hold)).toEqual(desired);
-      }
-      expect(reconcilePendingThreadOrder({ ...hold!, commandsComplete: true }, current)).toBeNull();
-      expect(layout(current, null)).toEqual(desired);
-    },
-  );
+    }
+    expect(reconcilePendingThreadOrder({ ...hold!, commandsComplete: true }, current)).toBeNull();
+    expect(layout(current, null)).toEqual(desired);
+  });
 
   it("releases for real section membership and foreign key changes", () => {
     const { rows, pending } = fixture();
@@ -923,7 +908,7 @@ describe("pending mobile thread moves", () => {
     expect(
       reconcilePendingThreadOrder(
         pending,
-        rows.map((row, index) => (index === 0 ? { ...row, activeOrderKey: "zz" } : row)),
+        rows.map((row, index) => (index === 0 ? { ...row, pinOrderKey: "zz" } : row)),
       ),
     ).toBeNull();
     const settled = rows.map((row, index) =>
@@ -966,7 +951,7 @@ describe("pending mobile thread moves", () => {
     expect(layout(saved, null)).toEqual(["B", "A", "C"]);
   });
 
-  it("moves an active group member down past a later member, then lists new members below", () => {
+  it("lists a group newest first under Input needed when one member needs approval", () => {
     const group = { id: "g", name: "Group" };
     const modelSelection = makeRawThreadShell({}).modelSelection;
     const member = (id: string, minute: number) =>
@@ -977,50 +962,61 @@ describe("pending mobile thread moves", () => {
         modelSelection,
         createdAt: `2026-06-01T09:0${minute}:00.000Z`,
       });
-    const rows = [member("A", 1), member("B", 2), member("C", 3)];
-    const ordered = getThreadListOrderedSection({ threads: rows, section: "active", now: NOW });
-    const assignments = createThreadMovePlanner({
-      ordered,
-      allThreads: rows,
-      section: "active",
-      reorderableEnvironmentIds: new Set([environmentId]),
-    })(`${environmentId}:B`, "down")!;
-    // The server dates each move, so the move does not drag members created before it.
-    const saved = rows.map((row) => {
-      const moved = assignments.find((a) => a.id === `${row.environmentId}:${row.id}`);
-      return moved ? { ...row, activeOrderKey: moved.orderKey, activeOrderAt: NOW } : row;
+    const rows = [
+      { ...member("A", 1), hasPendingApprovals: true },
+      member("B", 2),
+      member("C", 3),
+      makeThread({ id: ThreadId.make("idle"), title: "Idle" }),
+      makeThread({
+        id: ThreadId.make("pin"),
+        title: "Pin",
+        pinnedAt: NOW,
+        group: { id: "p", name: "Pinned" },
+        modelSelection,
+      }),
+    ];
+    const result = buildThreadListItems({
+      threads: rows,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
     });
-    expect(layout(saved, null)).toEqual(["A", "C", "B"]);
-    const later = { ...member("D", 4), createdAt: "2026-06-02T01:00:00.000Z" };
-    expect(layout([...saved, later], null)).toEqual(["A", "C", "B", "D"]);
+    const items = buildThreadListRowItems({ ...result, pendingTasks: [] });
+    expect(
+      items.map((item) =>
+        item.type === "list-thread"
+          ? item.item.thread.id
+          : item.type === "list-section-header"
+            ? item.key
+            : item.type,
+      ),
+    ).toEqual([
+      "list-group",
+      "pin",
+      "list-input-header",
+      "list-group",
+      "C",
+      "B",
+      "A",
+      "list-active-header",
+      "idle",
+    ]);
+    expect(items[2]).toMatchObject({ count: 3 });
+    expect(items[3]).toMatchObject({ heading: { section: "input" } });
   });
 
-  it("lists a thread created after a move to the top of Active above the moved thread", () => {
+  it("ignores legacy manual positions when sorting Idle", () => {
     const modelSelection = makeRawThreadShell({}).modelSelection;
     const thread = (id: string, createdAt: string) =>
       makeThread({ id: ThreadId.make(id), title: id, modelSelection, createdAt });
     const rows = [thread("A", "2026-06-01T09:00:00.000Z"), thread("B", "2026-06-01T10:00:00.000Z")];
-    const ordered = getThreadListOrderedSection({ threads: rows, section: "active", now: NOW });
-    const movedAt = "2026-06-01T11:00:00.000Z";
-    vi.useFakeTimers();
-    vi.setSystemTime(movedAt);
-    try {
-      const assignments = createThreadMovePlanner({
-        ordered,
-        allThreads: rows,
-        section: "active",
-        reorderableEnvironmentIds: new Set([environmentId]),
-      })(`${environmentId}:A`, "up")!;
-      const saved = rows.map((row) => {
-        const moved = assignments.find((a) => a.id === `${row.environmentId}:${row.id}`);
-        return moved ? { ...row, activeOrderKey: moved.orderKey, activeOrderAt: movedAt } : row;
-      });
-      expect(layout(saved, null)).toEqual(["A", "B"]);
-      const later = thread("C", "2026-06-01T11:05:00.000Z");
-      expect(layout([...saved, later], null)).toEqual(["C", "A", "B"]);
-    } finally {
-      vi.useRealTimers();
-    }
+    const saved = [
+      { ...rows[0]!, activeOrderKey: "a" },
+      { ...rows[1]!, activeOrderKey: "z" },
+    ];
+    expect(layout(saved, null)).toEqual(["B", "A"]);
+    const later = thread("C", "2026-06-01T11:05:00.000Z");
+    expect(layout([...saved, later], null)).toEqual(["C", "B", "A"]);
   });
 });
 
@@ -1047,7 +1043,7 @@ describe("thread drag destinations", () => {
         makeThread({
           id: ThreadId.make(id),
           title: id,
-          pinnedAt: section === "pinned" ? NOW : null,
+          pinnedAt: NOW,
         }),
       );
       const ids = ordered.map((row) => `${row.environmentId}:${row.id}`);
@@ -1065,12 +1061,11 @@ describe("thread drag destinations", () => {
         assignments,
       });
       expect(pending.orderedIds).toEqual([ids[3], ids[0], ids[1], ids[2]]);
-      const field = section === "pinned" ? "pinOrderKey" : "activeOrderKey";
       const confirmed = ordered.map((row) => ({
         ...row,
-        [field]:
+        pinOrderKey:
           assignments.find((a) => a.id === `${row.environmentId}:${row.id}`)?.orderKey ??
-          row[field],
+          row.pinOrderKey,
       }));
       expect(
         getThreadListOrderedSection({ threads: confirmed, section, now: NOW }).map(
@@ -1121,7 +1116,7 @@ describe("cross-section thread drops", () => {
       threadOrderAfterMove([`${environmentId}:a`, `${environmentId}:b`], id, destination),
     ).toEqual([`${environmentId}:a`, id, `${environmentId}:b`]);
   });
-  it("clears pinning, settlement and snooze when returning a parked thread to Active", () => {
+  it("clears pinning, settlement and snooze when returning a parked thread to Idle", () => {
     const thread = makeThread({
       id: ThreadId.make("parked"),
       title: "parked",
@@ -1167,9 +1162,11 @@ it("excludes subagents from navigation, search and ordering while retaining user
     buildThreadListItems({ threads, environmentId: null, searchQuery: "Child", now: NOW }).items,
   ).toEqual([]);
   expect(
-    getThreadListOrderedSection({ threads, section: "active", now: NOW }).map(
-      (thread) => thread.id,
-    ),
+    getThreadListOrderedSection({
+      threads: threads.map((thread) => ({ ...thread, pinnedAt: NOW })),
+      section: "pinned",
+      now: NOW,
+    }).map((thread) => thread.id),
   ).toEqual([fork.id, root.id]);
 });
 
@@ -1181,6 +1178,7 @@ describe("threadListRowsAreEqual", () => {
   const thread = makeThread({
     id: ThreadId.make("eq"),
     title: "eq",
+    pinnedAt: NOW,
     latestUserMessageAt: isoAt(BASE_MS - 5 * MINUTE_MS),
   });
   const layout = buildThreadListItems({
@@ -1209,8 +1207,7 @@ describe("threadListRowsAreEqual", () => {
       items: layout.items,
       pendingTasks: [queued],
       snoozeLabelNow: NOW,
-      activeReorderEnvironmentIds: new Set([thread.environmentId]),
-      workingShelfEnabled: false,
+      pinReorderEnvironmentIds: new Set([thread.environmentId]),
     });
     expect(threadListRowsAreEqual(first[0]!, reorderable[0]!)).toBe(true);
     expect(threadListRowsAreEqual(first[1]!, reorderable[1]!)).toBe(false);
@@ -1298,7 +1295,7 @@ describe("Working section beta", () => {
   const ids = (layout: ReturnType<typeof buildThreadListItems>) =>
     layout.items.map((item) => item.thread.id);
 
-  it("keeps a group and its rows in place while a member works and new members join", () => {
+  it("moves a live group together as members work, request input, and finish", () => {
     const group = { id: "g", name: "Group" };
     const modelSelection = makeRawThreadShell({}).modelSelection;
     const member = (id: string, createdAt: string, input: Partial<EnvironmentThreadShell> = {}) =>
@@ -1311,7 +1308,6 @@ describe("Working section beta", () => {
     const newer = makeThread({
       id: ThreadId.make("newer"),
       title: "newer",
-      // Created between the origin and its first child: the child must not lift the group past it.
       createdAt: "2026-06-01T09:30:00.000Z",
     });
     const older = makeThread({
@@ -1328,26 +1324,37 @@ describe("Working section beta", () => {
       assistantMessageId: null,
     });
     const phases = [
-      { runtime: running, latestRun: run("running") },
-      { runtime: running, latestRun: run("running"), hasPendingApprovals: true },
-      { runtime: running, latestRun: run("running") },
-      { runtime: null, latestRun: run("completed") },
+      { section: "working", changes: { runtime: running, latestRun: run("running") } },
+      {
+        section: "input",
+        changes: { runtime: running, latestRun: run("running"), hasPendingApprovals: true },
+      },
+      { section: "working", changes: { runtime: running, latestRun: run("running") } },
+      { section: "active", changes: { runtime: null, latestRun: run("completed") } },
     ];
-    for (const phase of phases) {
-      const layout = build({ threads: [older, { ...child, ...phase }, newer, remote, origin] });
-      expect(layout.workingCount).toBe(0);
-      expect(ids(layout)).toEqual(["origin", "child", "remote", "newer", "older"]);
+    for (const { section, changes } of phases) {
+      const layout = build({
+        threads: [older, { ...child, ...changes }, newer, remote, origin],
+        workingShelfExpanded: true,
+      });
+      expect(layout.workingCount).toBe(section === "working" ? 3 : 0);
+      expect(layout.inputCount).toBe(section === "input" ? 3 : 0);
+      expect(layout.groupHeadings?.[0]?.heading.section).toBe(section);
+      expect(ids(layout)).toEqual(
+        section === "working"
+          ? ["newer", "older", "child", "remote", "origin"]
+          : ["child", "remote", "origin", "newer", "older"],
+      );
     }
     const listed = build({
       threads: [older, child, newer, remote, origin, member("latest", NOW)],
     });
-    expect(ids(listed)).toEqual(["origin", "child", "remote", "latest", "newer", "older"]);
+    expect(ids(listed)).toEqual(["latest", "remote", "child", "origin", "newer", "older"]);
     expect(listed.items[0]?.outline?.differences).toMatchObject({ environment: true });
-    // A settled origin still holds the group's place.
     const settled = build({
       threads: [older, child, newer, remote, { ...origin, settledOverride: "settled" }],
     });
-    expect(ids(settled).slice(0, 4)).toEqual(["child", "remote", "newer", "older"]);
+    expect(ids(settled).slice(0, 4)).toEqual(["remote", "child", "newer", "older"]);
     // A pin keeps the whole group in Pinned.
     const pinnedGroup = build({ threads: [older, child, newer, { ...origin, pinnedAt: NOW }] });
     expect(pinnedGroup.items.map((item) => [item.thread.id, item.pinned])).toEqual([
@@ -1362,8 +1369,8 @@ describe("Working section beta", () => {
     const layout = build();
     expect(ids(layout)).toEqual([
       "pinned-working",
-      "finished-late",
       "asks-approval",
+      "finished-late",
       "finished-early",
     ]);
     expect(layout.workingCount).toBe(1);

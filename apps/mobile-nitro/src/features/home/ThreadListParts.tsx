@@ -51,30 +51,32 @@ const SHELF_LABELS = {
 const SIDEBAR_EDGE_INSET = 18.5;
 export const SHELF_MIN_HEIGHT = 32;
 
-/** apps/mobile's ThreadListShelfHeader: a label, the shelf's count, and a disclosure chevron. */
-export function ShelfHeader(props: {
-  readonly kind: keyof typeof SHELF_LABELS;
-  readonly count: number;
-  readonly expanded: boolean;
-  readonly onToggle: () => void;
-  /** On the split view's drawer surface, where apps/mobile uses the drawer's own roles. */
-  readonly sidebarPane?: boolean;
-}) {
+export function ShelfHeader(
+  props: {
+    readonly count: number;
+    readonly sidebarPane?: boolean;
+  } & (
+    | { readonly kind: "input" | "active" }
+    | {
+        readonly kind: keyof typeof SHELF_LABELS;
+        readonly expanded: boolean;
+        readonly onToggle: () => void;
+      }
+  ),
+) {
   const theme = useTheme();
   const m = useMessages();
   const color = props.sidebarPane === true ? theme.drawerForegroundMuted : theme.muted;
-  return (
-    <Pressable
-      onPress={props.onToggle}
-      layout={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        minHeight: SHELF_MIN_HEIGHT,
-        paddingLeft: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
-        paddingRight: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
-      }}
-    >
+  const layout = {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: SHELF_MIN_HEIGHT,
+    paddingLeft: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
+    paddingRight: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
+  } as const;
+  const label = (
+    <>
       <Text
         fontSize={13}
         fontWeight="medium"
@@ -83,11 +85,23 @@ export function ShelfHeader(props: {
         iosRenderer="core-text"
         layout={{ flex: 1 }}
       >
-        {m(SHELF_LABELS[props.kind])}
+        {m(
+          props.kind === "input"
+            ? msg({ context: "sidebar section" })`Input needed`
+            : props.kind === "active"
+              ? msg({ context: "sidebar section" })`Idle`
+              : SHELF_LABELS[props.kind],
+        )}
       </Text>
       <Text fontSize={13} color={color}>
         {String(props.count)}
       </Text>
+    </>
+  );
+  if (!("onToggle" in props)) return <View layout={layout}>{label}</View>;
+  return (
+    <Pressable onPress={props.onToggle} layout={layout}>
+      {label}
       <Icon name={props.expanded ? "chevron.down" : "chevron.right"} size={12} color={color} />
     </Pressable>
   );

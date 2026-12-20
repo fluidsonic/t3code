@@ -64,6 +64,7 @@ import {
   recordThreadVisit,
   setRecentThreadSwitcherOpen,
 } from "./recentThreadVisitsStore";
+import { useClientSettings } from "~/hooks/useSettings";
 
 const SHOW_DELAY_MS = 200;
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
@@ -360,6 +361,7 @@ function RecentThreadRow(props: {
   const thread = useQuietThreadShell(parseScopedThreadKey(threadKey));
   const gt = useGT();
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
+  const doneMarkers = useClientSettings((s) => s.sidebarDoneMarkersEnabled);
   if (thread === null || thread.archivedAt !== null) return null;
   const current = index === 0 && !view.open.covered;
   const selected = index === view.open.highlight;
@@ -371,6 +373,7 @@ function RecentThreadRow(props: {
     resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt),
     threadWokeAt(thread, { now: view.now }),
     gt,
+    doneMarkers,
   );
   const spoken = [
     thread.title,
