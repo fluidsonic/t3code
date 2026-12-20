@@ -1873,6 +1873,7 @@ function codexMcpServerNames(config: {
 function codexThreadRuntimeParams(input: {
   readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
+  readonly environment: NodeJS.ProcessEnv;
   readonly mcpServerNames?: CodexMcpServerNames;
   readonly modelSelection?: { readonly model: string };
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterRuntimePolicy;
@@ -1885,6 +1886,10 @@ function codexThreadRuntimeParams(input: {
   readonly config: Readonly<Record<string, Schema.Json>>;
 } {
   const { mcpSession } = input;
+  const stateVariables =
+    mcpSession?.threadStateDirectory === undefined
+      ? {}
+      : McpProviderSession.threadStateVariables(input.environment, mcpSession.threadStateDirectory);
   const t3Server =
     mcpSession === undefined
       ? undefined
@@ -1900,7 +1905,7 @@ function codexThreadRuntimeParams(input: {
       : {
           // Override only T3's servers so launch-argument MCP servers survive;
           // the user's servers go in the same way, one key each.
-          ...codexUserMcpServers(tools.servers, input.threadId),
+          ...codexUserMcpServers(tools.servers, input.threadId, stateVariables),
           [`mcp_servers.${CODEX_T3_MCP_SERVER}`]: {
             ...t3Server,
             disabled_tools: CODEX_DIRECT_ONLY_T3_TOOLS,
@@ -1938,9 +1943,10 @@ function codexThreadRuntimeParams(input: {
             // The workspace's own variables, such as the GitHub login for its repository. Protocol
             // logging redacts keys that end in a secret's name, as `GH_TOKEN` does.
             ...Object.fromEntries(
-              Object.entries(ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy)).map(
-                ([name, value]) => [`shell_environment_policy.set.${name}`, value],
-              ),
+              Object.entries({
+                ...ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy),
+                ...stateVariables,
+              }).map(([name, value]) => [`shell_environment_policy.set.${name}`, value]),
             ),
             // Codex starts the user's stdio MCP servers per thread, outside the shell policy.
             ...Object.fromEntries(
@@ -1951,6 +1957,10 @@ function codexThreadRuntimeParams(input: {
                   [`mcp_servers.${name}.env.${PortScanner.AGENT_THREAD_ENV}`, input.threadId],
                   // Codex gives each one a process group of its own; this tells its ports apart.
                   [`mcp_servers.${name}.env.${PortScanner.AGENT_MCP_SERVER_ENV}`, "1"],
+                  ...Object.entries(stateVariables).map(([variable, value]) => [
+                    `mcp_servers.${name}.env.${variable}`,
+                    value,
+                  ]),
                 ]),
             ),
           }),
@@ -1983,6 +1993,7 @@ function codexThreadRuntimeParams(input: {
 function codexUserMcpServers(
   servers: ReadonlyArray<ResolvedMcpServer>,
   threadId: ThreadId | null,
+  stateVariables: Readonly<Record<string, string>>,
 ): Record<string, Schema.Json> {
   return Object.fromEntries(
     servers.map((server) => [
@@ -1992,6 +2003,7 @@ function codexUserMcpServers(
             command: server.transport.command,
             args: [...server.transport.args],
             env: {
+              ...stateVariables,
               ...mcpServerVariableRecord(server.transport.env),
               ...(threadId === null
                 ? {}
@@ -2487,16 +2499,18 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                     }),
                 ),
               );
+        const codexEnvironment = resolvedRuntime?.environment ?? adapterOptions.environment;
         const client = yield* clientFactory.open({
           instanceId: adapterOptions.instanceId,
           threadId: input.threadId,
           providerSessionId: input.providerSessionId,
           runtimePolicy: input.runtimePolicy,
           settings: resolvedRuntime?.config ?? adapterOptions.settings,
-          environment: resolvedRuntime?.environment ?? adapterOptions.environment,
+          // The process serves many threads; each one's state folder goes in its thread config.
+          environment: McpProviderSession.withThreadStateDirectory(codexEnvironment, undefined),
         });
         const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
-        const codexZone = codexTimeZone(resolvedRuntime?.environment ?? adapterOptions.environment);
+        const codexZone = codexTimeZone(codexEnvironment);
         const additionalContextByThread = yield* Ref.make(
           new Map<string, NonNullable<CodexTurnStartParams["additionalContext"]>>(),
         );
@@ -9128,6 +9142,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               yield* resumeNativeThread(threadId, mcpServerNames, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
+                  environment: codexEnvironment,
                   backgroundCompaction: asyncCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   threadId: turnInput.threadId,
@@ -9623,6 +9638,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   resumeNativeThread(threadId, mcpServerNames, {
                     excludeTurns: true,
                     ...codexThreadRuntimeParams({
+                      environment: codexEnvironment,
                       backgroundCompaction,
                       lateBackgroundCompaction: supportsCompactionThreshold,
                       threadId: providerThread.appThreadId,
@@ -9822,6 +9838,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 client
                   .request("thread/start", {
                     ...codexThreadRuntimeParams({
+                      environment: codexEnvironment,
                       backgroundCompaction,
                       lateBackgroundCompaction: supportsCompactionThreshold,
                       threadId: threadInput.threadId,
@@ -9885,6 +9902,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               const resume = resumeNativeThread(nativeThreadId, mcpServerNames, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
+                  environment: codexEnvironment,
                   backgroundCompaction: asyncCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   threadId: appThreadId,
@@ -11227,6 +11245,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 yield* resumeNativeThread(threadId, mcpServerNames, {
                   excludeTurns: true,
                   ...codexThreadRuntimeParams({
+                    environment: codexEnvironment,
                     backgroundCompaction: asyncCompaction,
                     lateBackgroundCompaction: supportsCompactionThreshold,
                     threadId: threadInput.providerThread.appThreadId,
@@ -11284,6 +11303,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 excludeTurns: true,
                 ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
                 ...codexThreadRuntimeParams({
+                  environment: codexEnvironment,
                   backgroundCompaction: forkBackgroundCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   threadId: threadInput.targetThreadId,
