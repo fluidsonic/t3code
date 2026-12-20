@@ -76,7 +76,7 @@ export function SidebarSectionPlaceholder(props: {
 }
 
 export function SidebarDragBoundary(props: {
-  marker: "pinned-header" | "pinned-divider";
+  marker: "pinned-header" | "input-header" | "pinned-divider";
   label: string;
   visible: boolean;
   isDropTarget: boolean;
