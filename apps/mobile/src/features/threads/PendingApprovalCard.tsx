@@ -7,6 +7,7 @@ import {
   type RuntimeRequestId,
 } from "@t3tools/contracts";
 import {
+  APPROVAL_KIND_LABELS,
   type ApprovalTextPart,
   approvalTextParts,
   FULL_ACCESS_OVERRIDE_QUESTION,
@@ -20,6 +21,9 @@ import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { Chip } from "../../components/ui/Chip";
+import { ControlPill } from "../../components/ui/ControlPill";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import type { PendingApproval } from "@t3tools/client-runtime/work-log/thread-feed";
 import { useEnvironmentScope } from "../../state/session";
@@ -52,20 +56,53 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const canRespond = props.approval.responseCapability === "live";
   const disabled = !canRespond || props.respondingApprovalId === props.approval.requestId;
   const [explanationOpen, setExplanationOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const { colorScheme } = useControlTheme();
   // T3 Code's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks } = props.approval;
   const detail =
     !pushHooks && props.approval.detail ? approvalTextParts(props.approval.detail) : null;
+  if (collapsed) {
+    return (
+      <View className="flex-row items-center justify-center">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Expand approval`}
+          onPress={() => setCollapsed(false)}
+          className="min-h-[44px] shrink justify-center active:opacity-70"
+        >
+          <Chip
+            glass
+            colorScheme={colorScheme}
+            label={gt`Approval needed`}
+            trailingIcon="chevron.up"
+          />
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <View className="gap-2.5 rounded-[20px] border border-border bg-card-alt p-4">
-      <Text className="font-t3-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
-        <T>Approval needed</T>
-      </Text>
+      <View className="flex-row items-center justify-between gap-2">
+        <Text className="font-t3-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
+          <T>Approval needed</T>
+        </Text>
+        <ControlPill
+          accessibilityLabel={gt`Collapse approval`}
+          icon="chevron.down"
+          onPress={() => setCollapsed(true)}
+        />
+      </View>
       <Text className="font-t3-bold text-lg text-foreground">
         {pushHooks
           ? m(PUSH_HOOKS_APPROVAL_QUESTION)
-          : (props.approval.appName ?? props.approval.requestKind)}
+          : (props.approval.appName ?? m(APPROVAL_KIND_LABELS[props.approval.requestKind]))}
       </Text>
+      {props.approval.explanation ? (
+        <Text selectable className="font-sans text-sm leading-normal text-foreground-muted">
+          {props.approval.explanation}
+        </Text>
+      ) : null}
       {pushHooks ? (
         <View className="gap-1.5">
           {pushHooksApprovalRows(pushHooks, m).map((row, index) => (
