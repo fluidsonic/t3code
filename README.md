@@ -6,6 +6,7 @@
 - `fork/10.1-<name>` is stacked on `fork/10-*`; `fork/20-<name>` is based on upstream `main`.
 - `fork/01-upstream-fixes` carries fixes for upstream `main` breaking our checks; it drops itself once upstream has them.
 - Add a topic by pushing a branch with that name; remove it by deleting the branch.
+- Any other `fork/` name stops `review` and the sync until it is renamed. Park unfinished work as `hold/<name>`.
 
 ```sh
 node fork-sync.ts --notes notes.md  # sync, check, push, build, and release on fluidsonic/t3code

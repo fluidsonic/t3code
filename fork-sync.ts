@@ -114,11 +114,12 @@ const compareOrder = (a: number[], b: number[]) => {
 function listEntries(): Entry[] {
   const refs = git("for-each-ref", "--format=%(refname:strip=3) %(objectname)", "refs/remotes/origin/fork/");
   const entries: Entry[] = [];
+  const misnamed: string[] = [];
   for (const line of refs.split("\n").filter(Boolean)) {
     const [branch, sha] = line.split(" ");
     const match = /^fork\/(\d+(?:\.\d+)*)-(.+)$/.exec(branch);
     if (!match) {
-      report.push(`ignored ${branch}: name doesn't match fork/<order>-<name>`);
+      misnamed.push(branch);
       continue;
     }
     const pr = /^pr-(\d+)$/.exec(match[2]);
@@ -130,6 +131,12 @@ function listEntries(): Entry[] {
       oldTip: sha,
     });
   }
+  // Skipping one silently left a finished feature out of every build, so a misnamed topic stops the sync.
+  if (misnamed.length)
+    fail(
+      `fork/ branches that don't match fork/<order>-<name>:\n  ${misnamed.join("\n  ")}\n` +
+        `Rename each to fork/<next free order>-<name> to ship it, or to hold/<name> to keep it out, then rerun.`,
+    );
   return entries.sort((a, b) => compareOrder(a.order, b.order));
 }
 
