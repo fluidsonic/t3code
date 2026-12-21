@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CheckpointId,
   ChatAttachmentId,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   MessageId,
   NodeId,
@@ -26,6 +27,7 @@ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { PROMPT_SUGGESTION_INSTRUCTION } from "@t3tools/provider-core/server/promptSuggestion";
 import { handoffBudget } from "@t3tools/provider-core/server/handoffBudget";
 import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
+import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compactDynamicToolOutput, toolOutputImages } from "@t3tools/shared/toolOutput";
@@ -72,6 +74,7 @@ import {
   PI_T3_COMPACTION_POINT_COMMAND,
   PI_T3_COMPACTION_POINT_STATUS,
   PI_T3_PREPARED_COMPACTION_COMMAND,
+  PI_T3_HOLD_TITLE,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { makePiRpcConnection } from "./rpc.ts";
@@ -765,6 +768,64 @@ describe("PiAdapter", () => {
         T3_PI_RUNTIME_MODE: "full-access",
         T3CODE_THREAD_ID: THREAD_ID,
       });
+      // Shell commands are off, so the bridge gets no hold file and never checks for one.
+      assert.isUndefined(env.T3_PI_HOLD_FILE);
+    }),
+  );
+
+  piTest(
+    "holds a turn in the bridge's hold dialog and steers the released text first",
+    Effect.gen(function* () {
+      yield* (yield* TestProviderHost.TestProviderHostSettings).set({
+        ...DEFAULT_SERVER_SETTINGS,
+        enableShellCommands: true,
+      });
+      const { fake, harness, thread } = yield* openPi();
+      assert.isString(fake.lastSpawn().env.T3_PI_HOLD_FILE);
+      const turn = yield* thread.startTurn("Hello pi");
+      yield* fake.takeRequest("prompt");
+      const started = yield* turn.awaitStarted();
+      const target = { providerThread: thread.currentProviderThread(), providerTurnId: started.id };
+      const holdDialog = (id: string) =>
+        fake.emit({ type: "extension_ui_request", id, method: "confirm", title: PI_T3_HOLD_TITLE });
+
+      // A hold file left from an earlier hold: the tool call goes on at once.
+      yield* holdDialog("stale");
+      const stale = yield* fake.takeRequest("extension_ui_response");
+      assert.equal(stale["id"], "stale");
+      assert.isTrue(stale["confirmed"]);
+
+      const pause = yield* harness.session.pauseTurn!(target).pipe(
+        Effect.forkScoped({ startImmediately: true }),
+      );
+      yield* holdDialog("hold");
+      assert.equal(yield* Fiber.join(pause), "paused");
+      assert.isTrue(yield* harness.session.releaseTurn!({ ...target, text: "command results" }));
+      // Queued as a steer before the tool call goes on, so Pi takes it at its next step.
+      const steer = yield* fake.takeRequest("prompt");
+      assert.equal(steer["message"], "command results");
+      assert.equal(steer["streamingBehavior"], "steer");
+      const released = yield* fake.takeRequest("extension_ui_response");
+      assert.equal(released["id"], "hold");
+      assert.isTrue(released["confirmed"]);
+      assert.isFalse(yield* harness.session.releaseTurn!(target));
+    }),
+  );
+
+  piTest(
+    "cannot hold a turn in a session opened with shell commands off",
+    Effect.gen(function* () {
+      const { fake, harness, thread } = yield* openPi();
+      const turn = yield* thread.startTurn("Hello pi");
+      yield* fake.takeRequest("prompt");
+      const started = yield* turn.awaitStarted();
+      assert.equal(
+        yield* harness.session.pauseTurn!({
+          providerThread: thread.currentProviderThread(),
+          providerTurnId: started.id,
+        }),
+        "unsupported",
+      );
     }),
   );
 
