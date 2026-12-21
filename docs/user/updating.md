@@ -26,6 +26,7 @@ In the desktop app, change **Settings → About → Update track** to switch con
 - A thread waiting for your approval resumes and asks for the approval again; the restart cancelled the old request, so the action did not run.
 - Threads waiting for your answer or a secret—or archived, snoozed, or settled—are not auto-resumed.
 - After 3 consecutive crash recoveries of an unfinished turn, the thread waits for your next message.
+- A thread whose turn failed on a network error (a dropped connection, or the model's API not answering) also resumes once the provider answers again: at the earliest 2, 8 and 30 minutes after each failure, up to three times in a row. After several failures at once, T3 Code waits longer and resumes those threads one at a time. Delegated tasks are left to the agent that delegated them.
 - Updating from V1? Read [Threads from older T3 Code versions](./thread-migration.md).
 
 ## Update a connected server manually
