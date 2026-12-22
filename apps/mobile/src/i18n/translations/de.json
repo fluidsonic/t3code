@@ -3715,6 +3715,8 @@
   "24f078c46b1fd531": "Für die Sitzung erlauben",
   "92c2bd8b839ab9ac": "Ablehnen",
   "641b628eee739c41": "Genehmigung erforderlich",
+  "dff62358214c4f06": "Genehmigung ausklappen",
+  "82f00641ec7dd22c": "Genehmigung einklappen",
   "f1a84eb2e1519fa6": [
     [
       "count",
@@ -8278,6 +8280,11 @@
       }
     ]
   ],
+  "c9abb1f1d73b02f5": "Befehlsgenehmigung",
+  "477d148a74f0ac47": "Genehmigung der Dateiänderung",
+  "869abeccaab20e89": "Genehmigung zum Lesen der Datei",
+  "aeb4576691e3b4e5": "Genehmigung der App-Berechtigung",
+  "d59f43c16eeb635a": "Genehmigung des App-Zugriffs",
   "a413c99814db28ad": "Genehmigung für Push-Hooks",
   "c28f422543af48ca": "In diesem Projekt immer erlauben",
   "a27e1df3756e7612": "Push-Hooks dieses Repositorys ausführen?",

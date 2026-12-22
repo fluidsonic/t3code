@@ -3710,6 +3710,8 @@
   "24f078c46b1fd531": "Tillåt för sessionen",
   "92c2bd8b839ab9ac": "Avböj",
   "641b628eee739c41": "Godkännande behövs",
+  "dff62358214c4f06": "Fäll ut godkännande",
+  "82f00641ec7dd22c": "Fäll ihop godkännande",
   "f1a84eb2e1519fa6": [
     [
       "count",
@@ -8193,6 +8195,11 @@
       }
     ]
   ],
+  "c9abb1f1d73b02f5": "Godkännande av kommando",
+  "477d148a74f0ac47": "Godkännande av filändring",
+  "869abeccaab20e89": "Godkännande av filläsning",
+  "aeb4576691e3b4e5": "Godkännande av appbehörighet",
+  "d59f43c16eeb635a": "Godkännande av appåtkomst",
   "a413c99814db28ad": "Godkännande av push-hooks",
   "c28f422543af48ca": "Tillåt alltid i det här projektet",
   "a27e1df3756e7612": "Köra det här repositoryts push-hooks?",

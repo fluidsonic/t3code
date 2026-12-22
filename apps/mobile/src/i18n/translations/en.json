@@ -3675,6 +3675,8 @@
   "24f078c46b1fd531": "Allow session",
   "92c2bd8b839ab9ac": "Decline",
   "641b628eee739c41": "Approval needed",
+  "dff62358214c4f06": "Expand approval",
+  "82f00641ec7dd22c": "Collapse approval",
   "f1a84eb2e1519fa6": [
     [
       "count",
@@ -8109,6 +8111,11 @@
       }
     ]
   ],
+  "c9abb1f1d73b02f5": "Command approval",
+  "477d148a74f0ac47": "File change approval",
+  "869abeccaab20e89": "File read approval",
+  "aeb4576691e3b4e5": "App permission approval",
+  "d59f43c16eeb635a": "App access approval",
   "a413c99814db28ad": "Push hooks approval",
   "c28f422543af48ca": "Always allow in this project",
   "a27e1df3756e7612": "Run this repository's push hooks?",

@@ -3858,6 +3858,8 @@
   "24f078c46b1fd531": "Zezwól na czas sesji",
   "92c2bd8b839ab9ac": "Odrzuć",
   "641b628eee739c41": "Wymagane zatwierdzenie",
+  "dff62358214c4f06": "Rozwiń zatwierdzenie",
+  "82f00641ec7dd22c": "Zwiń zatwierdzenie",
   "f1a84eb2e1519fa6": [
     [
       "count",
@@ -9018,6 +9020,11 @@
       }
     ]
   ],
+  "c9abb1f1d73b02f5": "Zatwierdzenie polecenia",
+  "477d148a74f0ac47": "Zatwierdzenie zmiany pliku",
+  "869abeccaab20e89": "Zatwierdzenie odczytu pliku",
+  "aeb4576691e3b4e5": "Zatwierdzenie uprawnienia aplikacji",
+  "d59f43c16eeb635a": "Zatwierdzenie dostępu aplikacji",
   "a413c99814db28ad": "Zatwierdzanie hooków push",
   "c28f422543af48ca": "Zawsze zezwalaj w tym projekcie",
   "a27e1df3756e7612": "Uruchomić hooki push tego repozytorium?",

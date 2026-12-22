@@ -3754,6 +3754,8 @@
   "24f078c46b1fd531": "Autoriser pour la session",
   "92c2bd8b839ab9ac": "Refuser",
   "641b628eee739c41": "Approbation requise",
+  "dff62358214c4f06": "Développer l’approbation",
+  "82f00641ec7dd22c": "Réduire l’approbation",
   "f1a84eb2e1519fa6": [
     [
       "count",
@@ -8307,6 +8309,11 @@
       }
     ]
   ],
+  "c9abb1f1d73b02f5": "Approbation de commande",
+  "477d148a74f0ac47": "Approbation de modification de fichier",
+  "869abeccaab20e89": "Approbation de lecture de fichier",
+  "aeb4576691e3b4e5": "Approbation d’autorisation d’app",
+  "d59f43c16eeb635a": "Approbation d’accès d’app",
   "a413c99814db28ad": "Approbation des hooks de push",
   "c28f422543af48ca": "Toujours autoriser dans ce projet",
   "a27e1df3756e7612": "Exécuter les hooks de push de ce dépôt ?",

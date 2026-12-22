@@ -9147,7 +9147,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             parentItemId: null,
             ordinal,
             status: "waiting",
-            title: null,
+            title: parsed.title ?? null,
             startedAt: now,
             completedAt: null,
             updatedAt: now,
@@ -10217,13 +10217,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   const context = followsAgentWorkState
                     ? yield* Ref.get(activeTurn)
                     : yield* activeContext;
+                  const trackedTool =
+                    params.sessionId === (yield* Ref.get(activeSessionId))
+                      ? context?.tools.get(params.toolCall.toolCallId)
+                      : undefined;
                   const disposition = dispositionFor(
                     context?.input.runtimePolicy ?? latestRuntimePolicy,
-                    policyRequest(
-                      params.sessionId === (yield* Ref.get(activeSessionId))
-                        ? context?.tools.get(params.toolCall.toolCallId)
-                        : undefined,
-                    ),
+                    policyRequest(trackedTool),
                   );
                   if (disposition === "allow") {
                     const optionId = selectAutoApprovedPermissionOption(answerableParams);
@@ -10253,7 +10253,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     _tag: "Pending" as const,
                     pending: yield* beginApprovalRequest(
                       approvalContext,
-                      params,
+                      // The card names the files the tracked call reported when the request does not.
+                      withTrackedChangedPaths(params, trackedTool),
                       handlerGeneration,
                       transportRequestId,
                     ),
