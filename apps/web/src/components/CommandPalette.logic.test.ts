@@ -77,6 +77,38 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
 }
 
 describe("buildThreadActionItems", () => {
+  it("splits thread matches into current, settled and archived, limiting only the last two", () => {
+    const threads = (count: number, prefix: string, overrides: Partial<Thread>) =>
+      Array.from({ length: count }, (_, index) =>
+        makeThread({ id: ThreadId.make(`${prefix}-${index}`), title: "Deploy", ...overrides }),
+      );
+    const build = (list: ReadonlyArray<Thread>, archived: boolean) =>
+      buildThreadActionItems({
+        threads: list,
+        archived,
+        projectByKey: new Map(),
+        icon: null,
+        runThread: async () => undefined,
+      });
+    const groups = filterCommandPaletteGroups({
+      activeGroups: [],
+      query: "deploy",
+      isInSubmenu: false,
+      projectSearchItems: [],
+      threadSearchItems: [
+        ...build(threads(25, "current", {}), false),
+        ...build(threads(25, "settled", { settledOverride: "settled" }), false),
+        ...build(threads(25, "archived", { archivedAt: "2026-03-02T00:00:00.000Z" }), true),
+      ],
+    });
+
+    expect(groups.map((group) => [group.label, group.items.length])).toEqual([
+      ["Current threads", 25],
+      ["Settled threads", 20],
+      ["Archived threads", 20],
+    ]);
+  });
+
   it("orders groups by their best match, so a strong thread is not under a weak action", () => {
     const action = (value: string, title: string) => ({
       kind: "action" as const,
@@ -103,7 +135,7 @@ describe("buildThreadActionItems", () => {
         threadSearchItems,
       }).map((group) => group.label);
 
-    expect(labels("upgrade")).toEqual(["Threads"]);
+    expect(labels("upgrade")).toEqual(["Current threads"]);
     expect(labels("upl")).toEqual(["Actions"]);
     // A short query still finds a command by a keyword it equals.
     const prGroups = filterCommandPaletteGroups({
@@ -133,8 +165,8 @@ describe("buildThreadActionItems", () => {
       "action:open-prs",
       "action:project",
     ]);
-    expect(labels("up")).toEqual(["Actions", "Threads"]);
-    expect(labels("pnpm up")).toEqual(["Threads"]);
+    expect(labels("up")).toEqual(["Actions", "Current threads"]);
+    expect(labels("pnpm up")).toEqual(["Current threads"]);
   });
 
   it("labels a thread by its latest run, not only its last message", () => {

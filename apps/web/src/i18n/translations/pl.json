@@ -17322,6 +17322,7 @@
   "de02a440be900529": "Zarchiwizowane wątki pozostają tutaj i można je przywrócić w dowolnym momencie.",
   "478049513e5dde48": "Zarchiwizuj wątek",
   "f0e943bdf993c7da": "Z jego menu na pasku bocznym.",
+  "3dfdafc46573e75b": "Bieżące wątki",
   "96e36e0333af5535": "Dokończone wątki",
   "ce399c8daf2eb57c": "Usunięte z Dokończonych.",
   "5792186af998d39a": [
@@ -20725,6 +20726,10 @@
   "dc07aa37cbf0c321": "Grupowanie projektów",
   "2d56fec612cd7754": "Zresetuj kolejność projektów do domyślnej",
   "a5169b903d6a9126": "Zresetuj sekcję roboczą do domyślnej",
+  "19ac956b6262af35": "Sugestie w palecie poleceń",
+  "193267c3d1e1b19f": "Zresetuj sugestie w palecie poleceń do domyślnych",
+  "81217c7523272b48": "Podczas wyszukiwania w palecie poleceń pokazuje też opcje z jej menu, na przykład motyw lub projekt, w którym zacząć wątek.",
+  "d1b2266aa61c0553": "cmd k szukaj podmenu opcje zagnieżdżone sugestie ukryj",
   "3ab816eed991790d": "Potwierdzenia",
   "4eb6ec087020ac5a": "Zresetuj potwierdzenie odpięcia do domyślnego",
   "9bbc5272ef9e9c14": "Potwierdzaj odpinanie wątków",

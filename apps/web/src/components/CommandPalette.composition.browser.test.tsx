@@ -62,6 +62,15 @@ vi.mock("@effect/atom-react", async (original) => ({
   useAtomValue: (atom: unknown) =>
     atom === primaryServerKeybindingsAtom ? DEFAULT_RESOLVED_KEYBINDINGS : [],
 }));
+vi.mock("../lib/archivedThreadsState", async (original) => ({
+  ...(await original<typeof import("../lib/archivedThreadsState")>()),
+  useArchivedThreadSnapshots: () => ({
+    snapshots: [],
+    error: null,
+    isLoading: false,
+    refresh: () => undefined,
+  }),
+}));
 vi.mock("../hooks/useTheme", () => ({
   useRenderedAppearance: () => "light",
   useTheme: () => ({ theme: "t3-chat", resolvedTheme: "light", appearanceMode: "light" }),
