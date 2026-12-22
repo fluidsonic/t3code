@@ -13706,8 +13706,8 @@
   "2cec26b48868bb17": "Skapa",
   "24f4b84c739c460f": ["Dela upp ", ["name"], "?"],
   "3399ff8d8652ca56": "Trådarna stannar i sina nuvarande listor.",
-  "9f93cd2411723c4a": "Tryck länge på en tråd. Välj ”Mer” → ”Lägg till i grupp” eller ”Mer” → ”Grupp” om tråden redan ingår i en grupp. Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
-  "3842b7c563d94e76": "Tryck länge på en tråd. Öppna ”Mer” och sedan ”Organisera” om det visas. Välj ”Lägg till i grupp” eller ”Flytta till grupp”. Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
+  "15abdb0c5bc3187d": "Tryck länge på en tråd. Välj ”Mer” → ”Lägg till i grupp” eller ”Mer” → ”Grupp” om tråden redan ingår i en grupp. Subagenter hålls åtskilda.",
+  "b94f212282519c44": "Tryck länge på en tråd. Öppna ”Mer” och sedan ”Organisera” om det visas. Välj ”Lägg till i grupp” eller ”Flytta till grupp”. Subagenter hålls åtskilda.",
   "47cd1f3aafc890ef": [
     [
       "count",
@@ -13723,6 +13723,8 @@
   "5de57696f3ecc2e5": "Döljer gruppens trådar.",
   "1055bdbfa8f7525f": "Trådar i en grupp listas tillsammans, även över projekt och datorer.",
   "1d712cbfb1c36bc6": "Gruppnamn",
+  "db5d0382aa7f6542": "Gruppera nya trådar automatiskt",
+  "7ac88c5ea3254674": "Förgreningar och trådar som en agent startar läggs i gruppen för tråden de kom från. När det är av startar de utan grupp.",
   "908656813038aaad": "Ta bort ikon",
   "2f50aa20dc2b1bf0": "Trådgrupper",
   "d8869422c5aa73ba": "enkelt sidofält",

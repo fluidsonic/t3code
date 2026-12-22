@@ -13884,8 +13884,8 @@
   "2cec26b48868bb17": "Créer",
   "24f4b84c739c460f": ["Dégrouper ", ["name"], " ?"],
   "3399ff8d8652ca56": "Les fils restent dans leurs listes actuelles.",
-  "9f93cd2411723c4a": "Appuyez longuement sur un fil. Choisissez « Plus » → « Ajouter au groupe » ou, s’il est déjà groupé, « Plus » → « Groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
-  "3842b7c563d94e76": "Appuyez longuement sur un fil. Dans « Plus » puis « Organiser » si présent, choisissez « Ajouter au groupe » ou « Déplacer vers le groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
+  "15abdb0c5bc3187d": "Appuyez longuement sur un fil. Choisissez « Plus » → « Ajouter au groupe » ou, s’il est déjà groupé, « Plus » → « Groupe ». Les sous-agents restent à part.",
+  "b94f212282519c44": "Appuyez longuement sur un fil. Dans « Plus » puis « Organiser » si présent, choisissez « Ajouter au groupe » ou « Déplacer vers le groupe ». Les sous-agents restent à part.",
   "47cd1f3aafc890ef": [
     [
       "count",
@@ -13901,6 +13901,8 @@
   "5de57696f3ecc2e5": "Masque les fils du groupe.",
   "1055bdbfa8f7525f": "Les fils d'un groupe s'affichent ensemble, y compris entre projets et machines.",
   "1d712cbfb1c36bc6": "Nom du groupe",
+  "db5d0382aa7f6542": "Grouper automatiquement les nouveaux fils",
+  "7ac88c5ea3254674": "Les forks et les fils lancés par un agent rejoignent le groupe du fil d’origine. Désactivé, ils démarrent sans groupe.",
   "908656813038aaad": "Retirer l’icône",
   "2f50aa20dc2b1bf0": "Groupes de fils",
   "d8869422c5aa73ba": "barre latérale classique",
