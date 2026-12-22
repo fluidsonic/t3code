@@ -2012,9 +2012,7 @@ function threadRowMenu(input: {
           disabled: !input.canMoveDown,
         },
       ]
-    : context.pinningSupported
-      ? [arrangeAction]
-      : [];
+    : [];
   const pin: RowMenuAction[] = context.pinningSupported
     ? [
         thread.pinnedAt != null
