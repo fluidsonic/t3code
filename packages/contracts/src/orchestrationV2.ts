@@ -4058,6 +4058,8 @@ export const OrchestrationV2Command = Schema.Union([
     sourcePoint: OrchestrationV2ThreadForkSourcePoint,
     title: Schema.optional(TrimmedNonEmptyString),
     sideChat: Schema.optional(Schema.Boolean),
+    /** The group the fork joins instead of its source's. Ignored for a side chat or while Thread groups is off. */
+    group: Schema.optional(ThreadGroup),
     createdAt: Schema.optional(Schema.DateTimeUtc),
   }),
   Schema.Struct({
