@@ -229,9 +229,9 @@ it.effect(
       const start = (instance: ProviderInstanceId, attempt: string) =>
         launches.acquire(instance, threadId, RunAttemptId.make(attempt), slot).pipe(
           Effect.flatMap((admission) =>
-            admission.limitedUntil === undefined
-              ? Effect.as(admission.valid, "started" as const)
-              : Effect.succeed(DateTime.formatIso(DateTime.makeUnsafe(admission.limitedUntil))),
+            admission.refusal?.reason === "usage_limit"
+              ? Effect.succeed(DateTime.formatIso(DateTime.makeUnsafe(admission.refusal.until)))
+              : Effect.as(admission.valid, "started" as const),
           ),
           Effect.scoped,
         );
@@ -385,9 +385,58 @@ it.effect("a long OpenCode reset on a workspace-only model refuses new delegatio
         "project/model",
       )
       .pipe(Effect.scoped);
-    assert.equal(admission.limitedUntil, Date.parse(resetAt));
+    assert.deepEqual(admission.refusal, { reason: "usage_limit", until: Date.parse(resetAt) });
   }).pipe(Effect.provide(DelegateLaunches.layer.pipe(Layer.provide(instances))));
 });
+
+it.effect(
+  "a queued delegated start fails once its account has started nothing for ten minutes",
+  () =>
+    Effect.gen(function* () {
+      const launches = yield* DelegateLaunches.DelegateLaunches;
+      const instance = ProviderInstanceId.make("codex");
+      const slot = { capacity: 4, release: Effect.void };
+      const now = yield* DateTime.now;
+      // A provider retry far longer than the deadline holds every new start on the account.
+      yield* launches.observe(
+        instance,
+        {
+          id: TurnItemId.make("retry"),
+          providerThreadId,
+          startedAt: now,
+          status: "running",
+          updatedAt: now,
+          failure: {
+            class: "transport_error",
+            code: "429",
+            message: "429 Too Many Requests",
+            retryable: true,
+          },
+          retry: { attempt: 1, maxAttempts: null, retryDelayMs: 30 * 60_000 },
+        },
+        { timedRetries: new Map() },
+      );
+      const queued = yield* launches
+        .acquire(instance, threadId, RunAttemptId.make("queued"), slot)
+        .pipe(
+          Effect.map((admission) => admission.refusal),
+          Effect.scoped,
+          Effect.forkScoped,
+        );
+      yield* TestClock.adjust("9 minutes");
+      assert.isUndefined(queued.pollUnsafe());
+      yield* TestClock.adjust("1 minute");
+      assert.deepEqual(yield* Fiber.join(queued), {
+        reason: "stalled",
+        waitedMs: 10 * 60_000,
+        hold: { reason: "provider_busy", until: DateTime.toEpochMillis(now) + 30 * 60_000 },
+      });
+    }).pipe(
+      Effect.provide(
+        DelegateLaunches.layer.pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty)),
+      ),
+    ),
+);
 
 const lockedIndexMessage =
   "Git's index is locked. Wait for other Git operations to finish, then try again.";
