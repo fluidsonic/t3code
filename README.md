@@ -70,10 +70,6 @@ of `~/Documents/t3-code-fork` at the integration state just before that merge, c
 
 Act on an item once its condition holds, then remove it here.
 
-- fork/71-sidebar-section-rules × fork/27-thread-groups-auto-join: `docs/user/thread-sidebar.md` conflicts
-  on two adjacent bullets. Take fork/71's **Drag** bullet ("In **Pinned** and **Idle**, …") and fork/27's
-  **Threads an agent starts** bullet (it has "Ask an agent to start or fork a thread in a particular
-  group, …"). Remove this item once rerere has it recorded on the sync machine.
 - fork/67-pr-59419 × fork/61-agent-send-queues: the merge conflicts in
   `apps/server/src/mcp/OrchestratorMcpService.ts` (task status result). Keep both: fork/61's
   `const heldRuns = heldQueuedRunCount(childControls.runs);` and the PR's `const startHold = …`.
