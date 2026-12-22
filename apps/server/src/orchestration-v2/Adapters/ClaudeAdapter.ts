@@ -1834,11 +1834,15 @@ export const makeClaudeQueryRunner = (
         endsOnFailedRequest = claudeHistoryEndsOnFailedRequest(history);
         resumeSessionAt = claudeResumeSessionAt(history) ?? resumeSessionAt;
       }
+      const queryEnvironment = sdkOptions.env ?? hostEnvironment;
       const queryOptions = {
         ...sdkOptions,
         ...(resumeSessionAt === undefined ? {} : { resumeSessionAt }),
         env: {
-          ...(sdkOptions.env ?? hostEnvironment),
+          ...McpProviderSession.withThreadStateDirectory(
+            queryEnvironment,
+            queryEnvironment[McpProviderSession.THREAD_STATE_DIR_ENV],
+          ),
           // The CLI would re-run a failed request by itself, then run the resume prompt as a second turn.
           ...(input.resume && !endsOnFailedRequest
             ? {
@@ -1848,10 +1852,7 @@ export const makeClaudeQueryRunner = (
             : {}),
           [PortScanner.AGENT_THREAD_ENV]: input.threadId,
           // Claude keys task lists by session, so /clear would start an empty one.
-          CLAUDE_CODE_TASK_LIST_ID: claudeTaskListId(
-            sdkOptions.env ?? hostEnvironment,
-            input.threadId,
-          ),
+          CLAUDE_CODE_TASK_LIST_ID: claudeTaskListId(queryEnvironment, input.threadId),
         },
       };
       // The SDK can prepend a scope wrapper to native binaries; script entries run through node.
@@ -16104,6 +16105,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               {
                 ...adapterOptions.environment,
                 ...ProviderAdapter.runtimePolicyEnvironment(turnInput.runtimePolicy),
+                ...(mcpSession?.threadStateDirectory === undefined
+                  ? {}
+                  : { [McpProviderSession.THREAD_STATE_DIR_ENV]: mcpSession.threadStateDirectory }),
               },
               turnInput.appThread,
               turnInput.appThread.lineage.relationshipToParent === "subagent"

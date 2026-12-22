@@ -63,6 +63,7 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import {
   EMPTY_MCP_PROVIDER_SESSION_TOOLS,
   type McpProviderSessionConfig,
+  THREAD_STATE_DIR_ENV,
   type McpProviderSessionTools,
 } from "@t3tools/provider-core/server/mcpSession";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -76,6 +77,7 @@ import { readLoginShellVariables } from "../os-jank.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
+import * as ThreadStateDirectories from "./ThreadStateDirectories.ts";
 import * as EventSink from "./EventSink.ts";
 import {
   awaitingProviderThreadId,
@@ -532,6 +534,20 @@ export const layerWithOptions = (
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
       const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
+      const threadStateDirectories = yield* Effect.serviceOption(
+        ThreadStateDirectories.ThreadStateDirectories,
+      );
+      const ensureThreadStateDirectory = (threadId: ThreadId) =>
+        Option.isNone(threadStateDirectories)
+          ? Effect.undefined
+          : threadStateDirectories.value.ensure(threadId).pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("Could not create the thread's state folder.", {
+                  threadId,
+                  cause,
+                }).pipe(Effect.as(undefined)),
+              ),
+            );
       const withEnvironmentReferences = Effect.fn(
         "ProviderSessionManagerV2.withEnvironmentReferences",
       )(function* (threadId: ThreadId, tools: McpProviderSessionTools) {
@@ -539,16 +555,20 @@ export const layerWithOptions = (
         if (names.length === 0) return tools;
         const environment = yield* HostProcess.Environment;
         // Read each time, so a token rotated in the shell profile reaches the next session.
-        const unset = names.filter((name) => environment[name] === undefined);
+        const unset = names.filter(
+          (name) => name !== THREAD_STATE_DIR_ENV && environment[name] === undefined,
+        );
         const shell: Partial<Record<string, string>> =
           unset.length === 0 || Option.isNone(spawner)
             ? {}
             : yield* readLoginShellVariables(unset).pipe(
                 Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner.value),
               );
-        const expanded = expandEnvironmentReferences(
-          tools.servers,
-          (name) => environment[name] ?? shell[name],
+        const stateDirectory = names.includes(THREAD_STATE_DIR_ENV)
+          ? yield* ensureThreadStateDirectory(threadId)
+          : undefined;
+        const expanded = expandEnvironmentReferences(tools.servers, (name) =>
+          name === THREAD_STATE_DIR_ENV ? stateDirectory : (environment[name] ?? shell[name]),
         );
         if (expanded.missing.length > 0) {
           yield* Effect.logWarning("Left out MCP servers whose environment variables aren't set.", {
@@ -902,6 +922,9 @@ export const layerWithOptions = (
               Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
               Effect.orElseSucceed(() => false),
             );
+            const stateDirectory = yield* ensureThreadStateDirectory(threadId);
+            const threadState =
+              stateDirectory === undefined ? {} : { threadStateDirectory: stateDirectory };
             const existing = yield* mcpSessions.read(threadId);
             if (existing !== undefined) {
               // Reserve before async validation so release cannot revoke between validation and reservation.
@@ -936,6 +959,7 @@ export const layerWithOptions = (
                 yield* Effect.gen(function* () {
                   yield* mcpSessions.set({
                     ...existing,
+                    ...threadState,
                     mcpProject,
                     ...gatewayHooks(threadId, routedFingerprint),
                     tools: yield* routeThroughGateway(existing, tools, mcpGatewayEnabled),
@@ -970,6 +994,7 @@ export const layerWithOptions = (
             });
             yield* mcpSessions.set({
               ...credential.config,
+              ...threadState,
               subagent,
               mcpProject,
               ...gatewayHooks(threadId, routedFingerprint),
