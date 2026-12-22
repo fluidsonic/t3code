@@ -253,6 +253,7 @@ async function beginChangedEdit(hook: { current: HookResult | null }) {
       runId: RUN,
       messageId: MessageId.make("message-1"),
       text: "original",
+      shellCommand: false,
       attachments: [],
     }),
   );
@@ -364,6 +365,7 @@ describe("useQueuedRunEdit", () => {
         runId: RUN,
         messageId: MessageId.make("message-1"),
         text: prefix + ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+        shellCommand: false,
         attachments,
       };
       await act(() => requireHook(hook).beginEdit(request));
@@ -578,6 +580,7 @@ describe("useQueuedRunEdit", () => {
         messageId,
         text,
         attachments: [removedImage, keptFile],
+        shellCommand: false,
       }),
     );
     const target = requireHook(hook).draftTarget;
@@ -719,6 +722,7 @@ describe("useQueuedRunEdit", () => {
             messageId: MessageId.make("message-2"),
             text: "second",
             attachments: [],
+            shellCommand: false,
           }),
         ),
     },

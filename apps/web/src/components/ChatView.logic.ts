@@ -15,6 +15,7 @@ import {
 import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { turnChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
+import { shellCommandFromPrompt } from "@t3tools/shared/shellCommand";
 import * as Option from "effect/Option";
 import type { SetStateAction } from "react";
 import {
@@ -847,6 +848,8 @@ export function deriveComposerSendState(options: {
   existingAttachmentCount?: number;
   terminalContexts: ReadonlyArray<TerminalContextDraft>;
   elementContextCount?: number;
+  /** The prompt is a `! cmd` shell command, which needs a command after its `!`. */
+  shellCommand?: boolean;
 }): {
   trimmedPrompt: string;
   sendableTerminalContexts: TerminalContextDraft[];
@@ -863,11 +866,13 @@ export function deriveComposerSendState(options: {
     sendableTerminalContexts,
     expiredTerminalContextCount,
     hasSendableContent:
-      trimmedPrompt.length > 0 ||
-      options.imageCount > 0 ||
-      (options.existingAttachmentCount ?? 0) > 0 ||
-      sendableTerminalContexts.length > 0 ||
-      elementContextCount > 0,
+      options.shellCommand === true
+        ? shellCommandFromPrompt(options.prompt) !== null
+        : trimmedPrompt.length > 0 ||
+          options.imageCount > 0 ||
+          (options.existingAttachmentCount ?? 0) > 0 ||
+          sendableTerminalContexts.length > 0 ||
+          elementContextCount > 0,
   };
 }
 
