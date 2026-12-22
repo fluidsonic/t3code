@@ -275,6 +275,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
                   : { download: input.navStatus.download }),
                 canGoBack: input.canGoBack,
                 canGoForward: input.canGoForward,
+                ...(input.navStatus.crashed ? { crashed: true as const } : {}),
               }
             : {
                 type: "navigated",
