@@ -689,10 +689,10 @@ export function restartContinuationBlockReason(
     (turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted")
   )
     return "provider-turn-ended";
+  // A lost approval does not block: the continuation tells the agent to request it again.
   const waitingRequest = projection.runtimeRequests.some(
     (request) =>
-      request.kind !== "dynamic_tool_call" &&
-      request.kind !== "auth_refresh" &&
+      request.kind === "user_input" &&
       request.responseCapability.type !== "message" &&
       (request.status === "pending" ||
         ((request.status === "expired" || request.status === "cancelled") &&
