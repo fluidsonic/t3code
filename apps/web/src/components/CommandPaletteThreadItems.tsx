@@ -13,7 +13,11 @@ import {
   pickedQuery,
   rankMessageMatches,
 } from "@t3tools/shared/paletteSearch";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  presentThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
@@ -26,6 +30,7 @@ import {
   deriveProviderInstanceEntries,
   type ProviderInstanceEntry,
 } from "../providerInstances";
+import { useArchivedThreadSnapshots } from "../lib/archivedThreadsState";
 import { readThreadShell, usePaletteThreadShells } from "../state/entities";
 import { useEnvironments } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
@@ -34,6 +39,9 @@ import { useThreadSearch } from "../state/queries";
 import { primaryServerProvidersAtom } from "../state/server";
 import { threadEnvironment } from "../state/threads";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { useThreadActions } from "../hooks/useThreadActions";
+import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import { stackedThreadToast, toastManager } from "./ui/toast";
 import { useAtomCommand } from "../state/use-atom-command";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
@@ -143,77 +151,112 @@ type PaletteActiveThread = {
   readonly id: ThreadId;
 };
 
+const NO_ENVIRONMENTS: ReadonlyArray<EnvironmentId> = [];
+// Presented once per archived row, so its search subject stays cached across keystrokes.
+const presentedArchivedShells = new WeakMap<OrchestrationV2ThreadShell, EnvironmentThreadShell>();
+
+/** Archived threads of these environments; none, and nothing loaded, for no environments. */
+function useArchivedThreadShells(
+  environmentIds: ReadonlyArray<EnvironmentId>,
+): ReadonlyArray<EnvironmentThreadShell> {
+  const { snapshots } = useArchivedThreadSnapshots(environmentIds);
+  return snapshots.flatMap(({ environmentId, snapshot }) =>
+    snapshot.threads.map((thread) => {
+      const presented = presentedArchivedShells.get(thread);
+      if (presented) return presented;
+      const shell = presentThreadShell(environmentId, thread);
+      presentedArchivedShells.set(thread, shell);
+      return shell;
+    }),
+  );
+}
+
 /**
- * Every visible thread as a palette item. Its own hook, so the rows are cached on the
- * threads alone and keep their identity while the query changes.
+ * Every visible thread as a palette item, then, with `includeArchived`, every archived one.
+ * Its own hook, so the rows are cached on the threads alone and keep their identity while
+ * the query changes.
  */
 function useThreadActionItems(input: {
   readonly activeThread: PaletteActiveThread | null;
   readonly runThread: (thread: SidebarThreadSummary) => Promise<void>;
+  readonly includeArchived: boolean;
 }) {
-  const { activeThread, runThread } = input;
+  const { activeThread, runThread, includeArchived } = input;
   const messages = useMessages();
   const gt = useGT();
   const threads = usePaletteThreadShells();
+  const { environments } = useEnvironments();
+  // Archived threads load only once a search starts: the empty palette never lists them.
+  const archivedThreads = useArchivedThreadShells(
+    includeArchived
+      ? environments.map((environment) => environment.environmentId)
+      : NO_ENVIRONMENTS,
+  );
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const providerEntryByEnvironmentAndInstanceId = useAtomValue(
     providerEntryByEnvironmentAndInstanceIdAtom,
   );
   const { projectByKey, projectIconFallbacksByKey } = useProjectLookups();
-  return buildThreadActionItems(
-    {
-      threads,
-      ...(projectEnvironmentLocationById.size > 1
-        ? {
-            environmentLabelOf: (thread: (typeof threads)[number]) =>
-              projectEnvironmentLocationById.get(thread.environmentId)?.label ?? null,
-          }
-        : {}),
-      ...(activeThread ? { activeThread } : {}),
-      projectByKey,
-      icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
-      renderLeadingContent: (thread) => <ThreadRowLeadingStatus thread={thread} />,
-      renderTrailingContent: (thread) => (
-        <>
-          <PaletteThreadPullRequestNumber thread={thread} />
-          <ThreadRowTrailingStatus thread={thread} />
-        </>
-      ),
-      renderDescription: (thread, { projectTitle }) => {
-        const projectKey = `${thread.environmentId}:${thread.projectId}`;
-        const modelInstanceId =
-          thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-        const providerEntry =
-          providerEntryByEnvironmentAndInstanceId.get(
-            `${thread.environmentId}:${modelInstanceId}`,
-          ) ?? null;
-        return (
-          <ThreadCommandSubtitle
-            project={projectByKey.get(projectKey) ?? null}
-            projectIconFallbacks={projectIconFallbacksByKey.get(projectKey) ?? []}
-            projectTitle={projectTitle ?? null}
-            environmentLabel={
-              projectEnvironmentLocationById.get(thread.environmentId)?.label ??
-              gt({ context: "machine location" })`Remote`
+  const build = (list: ReadonlyArray<EnvironmentThreadShell>, archived: boolean) =>
+    buildThreadActionItems(
+      {
+        threads: list,
+        archived,
+        ...(projectEnvironmentLocationById.size > 1
+          ? {
+              environmentLabelOf: (thread: (typeof threads)[number]) =>
+                projectEnvironmentLocationById.get(thread.environmentId)?.label ?? null,
             }
-            branch={thread.branch}
-            worktreePath={thread.worktreePath}
-            isCurrent={
-              thread.id === activeThread?.id && thread.environmentId === activeThread.environmentId
-            }
-            driverKind={providerEntry?.driverKind ?? null}
-            providerDisplayName={
-              thread.runtime?.providerName ?? providerEntry?.displayName ?? modelInstanceId
-            }
-            acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
-            acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
-          />
-        );
+          : {}),
+        ...(activeThread ? { activeThread } : {}),
+        projectByKey,
+        icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
+        renderLeadingContent: (thread) => <ThreadRowLeadingStatus thread={thread} />,
+        renderTrailingContent: (thread) => (
+          <>
+            <PaletteThreadPullRequestNumber thread={thread} />
+            <ThreadRowTrailingStatus thread={thread} />
+          </>
+        ),
+        renderDescription: (thread, { projectTitle }) => {
+          const projectKey = `${thread.environmentId}:${thread.projectId}`;
+          const modelInstanceId =
+            thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+          const providerEntry =
+            providerEntryByEnvironmentAndInstanceId.get(
+              `${thread.environmentId}:${modelInstanceId}`,
+            ) ?? null;
+          return (
+            <ThreadCommandSubtitle
+              project={projectByKey.get(projectKey) ?? null}
+              projectIconFallbacks={projectIconFallbacksByKey.get(projectKey) ?? []}
+              projectTitle={projectTitle ?? null}
+              environmentLabel={
+                projectEnvironmentLocationById.get(thread.environmentId)?.label ??
+                gt({ context: "machine location" })`Remote`
+              }
+              branch={thread.branch}
+              worktreePath={thread.worktreePath}
+              isCurrent={
+                thread.id === activeThread?.id &&
+                thread.environmentId === activeThread.environmentId
+              }
+              driverKind={providerEntry?.driverKind ?? null}
+              providerDisplayName={
+                thread.runtime?.providerName ?? providerEntry?.displayName ?? modelInstanceId
+              }
+              acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
+              acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
+            />
+          );
+        },
+        runThread,
       },
-      runThread,
-    },
-    messages,
-  );
+      messages,
+    );
+  return archivedThreads.length > 0
+    ? [...build(threads, false), ...build(archivedThreads, true)]
+    : build(threads, false);
 }
 
 /**
@@ -230,12 +273,26 @@ export function useCommandPaletteThreadItems(input: {
   const navigate = useNavigate();
   const messageSearch = useConnectedThreadSearch(threadSearchQuery);
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
+  const { unarchiveThread } = useThreadActions();
+  const gt = useGT();
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());
   // Rows already shown keep their places when a slower environment answers.
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
   // Reads the query when picked, so the rows need not be rebuilt on every keystroke.
   const runThread = useStableCallback(async (thread: SidebarThreadSummary) => {
+    // The thread view shows only live threads, so opening an archived one restores it.
+    if (thread.archivedAt !== null) {
+      const result = await unarchiveThread(scopeThreadRef(thread.environmentId, thread.id), {
+        navigate: true,
+      });
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        toastManager.add(
+          stackedThreadToast({ type: "error", title: gt`Failed to unarchive thread` }),
+        );
+      }
+      return;
+    }
     // A pick sends its open with the query, always, so the server records
     // it; the thread view then skips its own open. The open thread is no pick.
     const isOpen =
@@ -267,7 +324,11 @@ export function useCommandPaletteThreadItems(input: {
       params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
     });
   });
-  const threadItems = useThreadActionItems({ activeThread, runThread });
+  const threadItems = useThreadActionItems({
+    activeThread,
+    runThread,
+    includeArchived: threadSearchQuery.trim().length > 0 && !threadSearchQuery.startsWith(">"),
+  });
 
   const itemByValue = new Map(threadItems.map((item) => [item.value, item]));
   const itemForMatch = (match: EnvironmentThreadSearchMatch) =>

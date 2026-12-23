@@ -569,6 +569,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
   },
   {
+    id: "command-palette-suggestions",
+    title: msg("Command palette suggestions"),
+    to: "/settings/general",
+    searchTerms: [msg("cmd k search submenu options nested hide")],
+  },
+  {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
     to: "/settings/labs",
