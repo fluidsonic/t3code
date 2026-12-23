@@ -7539,5 +7539,12 @@
   "35191466396e93e0": ["+", ["percent"], "% agora"],
   "eb1790e015a8b351": ["+", ["percent"], "% Renova em instantes"],
   "8e371011c030c973": ["+", ["percent"], "% em ", ["duration"]],
-  "69b9a667f6add019": ["Referência em ", ["source"]]
+  "69b9a667f6add019": ["Referência em ", ["source"]],
+  "dff62358214c4f06": "Expandir aprovação",
+  "82f00641ec7dd22c": "Recolher aprovação",
+  "c9abb1f1d73b02f5": "Aprovação de comando",
+  "477d148a74f0ac47": "Aprovação de alteração de arquivo",
+  "869abeccaab20e89": "Aprovação de leitura de arquivo",
+  "aeb4576691e3b4e5": "Aprovação de permissão do app",
+  "d59f43c16eeb635a": "Aprovação de acesso do app"
 }

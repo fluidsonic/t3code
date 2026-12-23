@@ -7575,5 +7575,12 @@
   "35191466396e93e0": ["+", ["percent"], " % ahora"],
   "eb1790e015a8b351": ["+", ["percent"], " % Se restablece en un momento"],
   "8e371011c030c973": ["+", ["percent"], " % en ", ["duration"]],
-  "69b9a667f6add019": ["Referencia en ", ["source"]]
+  "69b9a667f6add019": ["Referencia en ", ["source"]],
+  "dff62358214c4f06": "Expandir la aprobación",
+  "82f00641ec7dd22c": "Contraer la aprobación",
+  "c9abb1f1d73b02f5": "Aprobación de comando",
+  "477d148a74f0ac47": "Aprobación de cambio de archivo",
+  "869abeccaab20e89": "Aprobación de lectura de archivo",
+  "aeb4576691e3b4e5": "Aprobación de permiso de app",
+  "d59f43c16eeb635a": "Aprobación de acceso de app"
 }
