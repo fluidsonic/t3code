@@ -674,6 +674,8 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           otlpMetricsVariable: "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
         });
         expect(resolved.otlpLogsVariable).toBeUndefined();
+        // Fork: a local-only desktop app never opens private-network listeners.
+        expect(resolved.loopbackByDefault).toBeUndefined();
       }),
   );
 

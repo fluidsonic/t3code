@@ -404,8 +404,9 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const host = Option.getOrElse(explicitHost, () =>
     privateNetworkOnly ? "0.0.0.0" : mode === "desktop" ? "127.0.0.1" : undefined,
   );
-  const loopbackByDefault =
-    Option.isNone(normalizedFlags.host) && env.host === undefined && !isRemoteReachableHost(host);
+  // Fork: the desktop app's bootstrap host is the user's exposure choice, so local-only stays
+  // loopback with T3 Connect on instead of serving plain HTTP on the LAN.
+  const loopbackByDefault = Option.isNone(explicitHost) && !isRemoteReachableHost(host);
   const port = yield* Option.match(
     resolveOptionPrecedence(
       normalizedFlags.port,
