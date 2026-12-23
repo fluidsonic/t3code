@@ -3783,6 +3783,8 @@ const make = Effect.gen(function* () {
           );
         }
         const parentNodeId = parentRun.rootNodeId;
+        if (input.threads.some((request) => request.group !== undefined))
+          yield* SpawnGroup.requireThreadGroups(scope);
         const providers = yield* loadProviders;
         const cwd = yield* parentWorkspaceCwd(parent);
         const key = yield* requestKey(input.clientRequestId);
@@ -3826,9 +3828,10 @@ const make = Effect.gen(function* () {
                 request.runtimeMode,
                 target,
               );
+              // Agent-created threads never start in plan mode; a plan-mode caller cannot create them.
               const interactionMode = yield* resolveInteractionMode(
                 parent.thread.interactionMode,
-                request.interactionMode,
+                "default",
               );
               yield* assertTargetEnabledForProject(parent, commandId, target);
               const title = threadTitle({
@@ -3868,6 +3871,7 @@ const make = Effect.gen(function* () {
                   ...(parent.thread.toolOverrides === undefined
                     ? {}
                     : { toolOverrides: parent.thread.toolOverrides }),
+                  ...(request.group === undefined ? {} : { group: request.group }),
                   ...(parent.thread.linkOrigin === undefined
                     ? {}
                     : { linkOrigin: parent.thread.linkOrigin }),
@@ -3965,8 +3969,8 @@ const make = Effect.gen(function* () {
                   ),
                 );
               // A retry leaves the thread's group to the user. One that raced the first call
-              // only shows as a replay.
-              if (!isRetryOfAcceptedCreation && !created.replayed)
+              // only shows as a replay. A thread given its own group started in it.
+              if (request.group === undefined && !isRetryOfAcceptedCreation && !created.replayed)
                 yield* SpawnGroup.groupSpawnedThread(
                   scope,
                   threadManagement,
