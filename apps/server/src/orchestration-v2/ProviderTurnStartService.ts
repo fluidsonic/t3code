@@ -3827,19 +3827,23 @@ export const layer: Layer.Layer<
       });
     });
 
-    // The provider would refuse this start until the reset. Fail it as the provider
-    // would, so the parent wakes now and limit recovery applies to the child.
-    const failLimitedStart = (run: OrchestrationV2Run, until: number) => {
-      if (run.activeAttemptId === null || run.rootNodeId === null) return Effect.void;
-      const resetAt = DateTime.formatIso(DateTime.makeUnsafe(until));
-      return failStarting(
-        {
-          threadId: run.threadId,
-          runId: run.id,
-          attemptId: run.activeAttemptId,
-          rootNodeId: run.rootNodeId,
-        },
-        {
+    const iso = (at: number) => DateTime.formatIso(DateTime.makeUnsafe(at));
+    // A long usage limit fails the start as the provider would, so the parent wakes now
+    // and limit recovery applies to the child. A stalled queue fails it the same way.
+    const failRefusedStart = Effect.fn("ProviderTurnStartService.failRefusedStart")(function* (
+      run: OrchestrationV2Run,
+      refusal: DelegateLaunches.StartRefusal,
+    ) {
+      if (run.activeAttemptId === null || run.rootNodeId === null) return;
+      const ids = {
+        threadId: run.threadId,
+        runId: run.id,
+        attemptId: run.activeAttemptId,
+        rootNodeId: run.rootNodeId,
+      };
+      if (refusal.reason === "usage_limit") {
+        const resetAt = iso(refusal.until);
+        return yield* failStarting(ids, {
           signal: "usage-limit-hold",
           title: "Usage limit reached",
           failure: makeProviderFailure({
@@ -3847,9 +3851,25 @@ export const layer: Layer.Layer<
             resetAt,
             message: `${run.providerInstanceId} has reached its usage limit for ${run.modelSelection.model}, so this task did not start. The limit resets at ${resetAt}. Use another provider or model, or try again after the reset.`,
           }),
-        },
-      );
-    };
+        });
+      }
+      const { hold } = refusal;
+      const until = hold?.until == null ? "" : ` (expected to clear at ${iso(hold.until)})`;
+      const why =
+        hold === undefined
+          ? "no start slot or checkout came free"
+          : hold.reason === "usage_limit"
+            ? `it reported a usage limit${until}`
+            : `it reported rate limits or overload, or its usage is still being checked${until}`;
+      return yield* failStarting(ids, {
+        signal: "start-deadline",
+        title: "Provider did not start",
+        failure: makeProviderFailure({
+          class: "provider_error",
+          message: `T3 held new starts on ${run.providerInstanceId} for ${Math.round(refusal.waitedMs / 60_000)} minutes because ${why}, so this task did not start. Use another provider or model, or try again later.`,
+        }),
+      });
+    });
 
     const sharedCheckoutRoots = Effect.fn("ProviderTurnStartService.sharedCheckoutRoots")(
       function* (project: ProjectStore.ProjectRow, policyPaths: ReadonlyArray<string>) {
@@ -3919,9 +3939,9 @@ export const layer: Layer.Layer<
                   thread.worktreePath === null ? undefined : path.resolve(thread.worktreePath),
                 )),
               };
-              if (admission.limitedUntil !== undefined) {
+              if (admission.refusal !== undefined) {
                 captureStartingRun(run);
-                return yield* failLimitedStart(run, admission.limitedUntil);
+                return yield* failRefusedStart(run, admission.refusal);
               }
             }
           }
@@ -3967,9 +3987,8 @@ export const layer: Layer.Layer<
           ) {
             if (providerTurn === RETRY_ADMISSION) {
               if (!admission) return;
-              const limitedUntil = yield* admission.retry;
-              if (limitedUntil !== undefined)
-                return yield* failLimitedStart(admission.run, limitedUntil);
+              const refusal = yield* admission.retry;
+              if (refusal !== undefined) return yield* failRefusedStart(admission.run, refusal);
             } else if (providerTurn.retryCheckout !== undefined) {
               thread = providerTurn.retryCheckout.thread;
               // A policy override can name a cwd outside the project. Lease it on retry, but
