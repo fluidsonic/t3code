@@ -137,7 +137,7 @@ export function GeneralScreen() {
         title={m(msg("Sidebar"))}
         footer={m(
           msg(
-            "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
+            "Show working and monitoring threads in a separate section. Threads that need your input appear above Idle.",
           ),
         )}
       >

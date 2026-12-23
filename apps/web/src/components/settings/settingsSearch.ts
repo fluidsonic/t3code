@@ -563,6 +563,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "done-markers",
+    title: msg("Done markers"),
+    to: "/settings/general",
+    searchTerms: [msg("unread finished completed badge read marker sidebar")],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

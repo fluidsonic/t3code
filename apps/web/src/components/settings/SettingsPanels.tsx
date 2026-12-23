@@ -547,6 +547,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarProjectSortOrder !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder
       ? [gt`Project order`]
       : []),
+    ...(settings.sidebarDoneMarkersEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarDoneMarkersEnabled
+      ? [gt`Done markers`]
+      : []),
     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
       ? [gt`Working section`]
       : []),
@@ -772,6 +775,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
+      sidebarDoneMarkersEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarDoneMarkersEnabled,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
       commandPaletteSuggestionsEnabled: DEFAULT_UNIFIED_SETTINGS.commandPaletteSuggestionsEnabled,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
@@ -1038,6 +1042,34 @@ export function GeneralSettingsPanel() {
                 ))}
               </SelectPopup>
             </Select>
+          }
+        />
+        <SettingsRow
+          {...setting("done-markers")}
+          description={
+            <T>Mark a thread Done in the sidebar when it finishes after you last opened it.</T>
+          }
+          resetAction={
+            settings.sidebarDoneMarkersEnabled !==
+            DEFAULT_UNIFIED_SETTINGS.sidebarDoneMarkersEnabled ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset Done markers to default`}
+                onClick={() =>
+                  updateSettings({
+                    sidebarDoneMarkersEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarDoneMarkersEnabled,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.sidebarDoneMarkersEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ sidebarDoneMarkersEnabled: Boolean(checked) })
+              }
+              aria-label={gt`Done markers`}
+            />
           }
         />
         <SettingsRow

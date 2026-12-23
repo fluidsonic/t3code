@@ -14,7 +14,7 @@ import {
   THREAD_LIST_SETTLED_PAGE_COUNT,
   threadGroupHeadingPermissions,
   threadGroupHeadingsEqual,
-  threadListInboxReturns,
+  threadListWorkingExits,
   threadListLayoutTime,
   type ProjectFolderDot,
   type ThreadListGroupHeading,
@@ -244,6 +244,11 @@ type Rows = {
     readonly onPress: () => void;
     readonly sidebarPane: boolean;
   };
+  sectionHeader: {
+    readonly section: "input" | "active";
+    readonly count: number;
+    readonly sidebarPane: boolean;
+  };
   shelf: {
     readonly kind: ShelfKind;
     readonly count: number;
@@ -289,6 +294,13 @@ const chatRenderers: ListRenderers<Rows> = {
     return <ProjectFolderHeader {...headerProps} />;
   },
   projectFolderMore: ({ item }) => <ProjectFolderMoreRow {...item.data} />,
+  sectionHeader: ({ item }) => (
+    <ShelfHeader
+      kind={item.data.section}
+      count={item.data.count}
+      sidebarPane={item.data.sidebarPane}
+    />
+  ),
   shelf: ({ item }) => (
     <ShelfHeader
       kind={item.data.kind}
@@ -366,6 +378,7 @@ function measureChatRows(
     pending: measured("pending"),
     projectFolder: measured("projectFolder"),
     projectFolderMore: measured("projectFolderMore"),
+    sectionHeader: measured("sectionHeader"),
     shelf: measured("shelf"),
     showMore: measured("showMore"),
   };
@@ -426,6 +439,10 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.sidebarPane === right.data.sidebarPane,
   projectFolderMore: (left, right) =>
     left.data.hiddenCount === right.data.hiddenCount &&
+    left.data.sidebarPane === right.data.sidebarPane,
+  sectionHeader: (left, right) =>
+    left.data.section === right.data.section &&
+    left.data.count === right.data.count &&
     left.data.sidebarPane === right.data.sidebarPane,
   shelf: (left, right) =>
     left.data.count === right.data.count &&
@@ -540,42 +557,35 @@ function useThreadListSearchMatches(input: {
 }
 
 /** Takes the grace-expiry version so a memo keyed on it re-observes when a grace ends. */
-function observeInbox(
-  threads: Parameters<typeof threadListInboxReturns.observe>[0],
+function observeWorkingExits(
+  threads: Parameters<typeof threadListWorkingExits.observe>[0],
   _expiredGraceVersion: number,
 ) {
-  return threadListInboxReturns.observe(threads);
+  return threadListWorkingExits.observe(threads);
 }
 
-const tracksInboxReturns = (preferences: Preferences) =>
+const tracksWorkingExits = (preferences: Preferences) =>
   preferences.workingShelfEnabled && !preferences.boringSidebarEnabled;
 
-/**
- * Covered Chats holds its rows, but a thread's place in the inbox is set when it is seen to stop
- * working. These keep seeing that, and read the setting live: Settings can change it meanwhile.
- */
-function HiddenInboxObserver(props: { readonly searching: boolean }) {
-  const tracked = useAtomValue(preferencesAtom, tracksInboxReturns);
+// Settings can change while Chats is covered. Only the Working exit grace needs live shells.
+function HiddenWorkingObserver(props: { readonly searching: boolean }) {
+  const tracked = useAtomValue(preferencesAtom, tracksWorkingExits);
   useLayoutEffect(() => {
-    if (!tracked) threadListInboxReturns.observe(null);
+    if (!tracked) threadListWorkingExits.observe(null);
   }, [tracked]);
-  return tracked ? <HiddenInboxThreads searching={props.searching} /> : null;
+  return tracked ? <HiddenWorkingThreads searching={props.searching} /> : null;
 }
 
-function HiddenInboxThreads(props: { readonly searching: boolean }) {
+function HiddenWorkingThreads(props: { readonly searching: boolean }) {
   const shells = useAtomValue(
     props.searching
       ? environmentThreadShells.liveNavigationThreadShellsAtom
       : steadyNavigationThreadShellsAtom,
   );
   const launching = useAtomValue(launchingChatsAtom);
-  const inboxVersion = useSyncExternalStore(
-    threadListInboxReturns.subscribe,
-    threadListInboxReturns.getSnapshot,
-  );
   useLayoutEffect(() => {
-    observeInbox(withLaunchingThreads(shells, launching), inboxVersion);
-  }, [shells, launching, inboxVersion]);
+    threadListWorkingExits.observe(withLaunchingThreads(shells, launching));
+  }, [shells, launching]);
   return null;
 }
 
@@ -836,7 +846,6 @@ function ChatsContent() {
   const layoutTime = threadListLayoutTime({ threads, now, searchQuery: query });
   const workingShelfEnabled = preferences.workingShelfEnabled;
   const boringSidebarEnabled = preferences.boringSidebarEnabled;
-  const activeReorderDisabled = workingShelfEnabled || boringSidebarEnabled;
   const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
   const { projectFolders, folderScopeByKey } = useMemo(() => {
     if (!boringSidebarEnabled) {
@@ -864,51 +873,37 @@ function ChatsContent() {
     showAllFolderKeys,
   ]);
   // A thread can stop working when the threads change, or when its exit grace expires.
-  const inboxVersion = useSyncExternalStoreWhileVisible(
-    threadListInboxReturns.subscribe,
-    threadListInboxReturns.getSnapshot,
+  const exitVersion = useSyncExternalStoreWhileVisible(
+    threadListWorkingExits.subscribe,
+    threadListWorkingExits.getSnapshot,
     focused,
   );
-  const inboxTracked = tracksInboxReturns(preferences);
-  const inbox = useMemo(
-    () => observeInbox(inboxTracked ? threads : null, inboxVersion),
-    [threads, inboxTracked, inboxVersion],
+  const { isWorking } = useMemo(
+    () =>
+      observeWorkingExits(
+        workingShelfEnabled && !boringSidebarEnabled ? threads : null,
+        exitVersion,
+      ),
+    [threads, workingShelfEnabled, boringSidebarEnabled, exitVersion],
   );
-  const {
-    settlementEnvironmentIds,
-    snoozeEnvironmentIds,
-    pinReorderEnvironmentIds,
-    activeReorderEnvironmentIds,
-  } = listEnvironments;
-  const moveAvailability = useMemo(() => {
-    const sections = activeReorderDisabled
-      ? (["pinned"] as const)
-      : (["pinned", "active"] as const);
-    return new Map(
-      sections.flatMap((section) => [
-        ...computeThreadMoveAvailability({
-          allThreads: threads,
-          section,
-          reorderableEnvironmentIds:
-            section === "pinned" ? pinReorderEnvironmentIds : activeReorderEnvironmentIds,
+  const { settlementEnvironmentIds, snoozeEnvironmentIds, pinReorderEnvironmentIds } =
+    listEnvironments;
+  const moveAvailability = useMemo(
+    () =>
+      computeThreadMoveAvailability({
+        allThreads: threads,
+        section: "pinned",
+        reorderableEnvironmentIds: pinReorderEnvironmentIds,
+        pendingOrder,
+        ordered: getThreadListOrderedSection({
+          threads,
+          section: "pinned",
           pendingOrder,
-          ordered: getThreadListOrderedSection({
-            threads,
-            section,
-            pendingOrder,
-            now: layoutTime,
-          }),
+          now: layoutTime,
         }),
-      ]),
-    );
-  }, [
-    activeReorderDisabled,
-    threads,
-    pinReorderEnvironmentIds,
-    activeReorderEnvironmentIds,
-    pendingOrder,
-    layoutTime,
-  ]);
+      }),
+    [threads, pinReorderEnvironmentIds, pendingOrder, layoutTime],
+  );
   const {
     threadListWorkingShelfExpanded: workingShelfExpanded,
     threadListSnoozedShelfExpanded: snoozedShelfExpanded,
@@ -969,8 +964,7 @@ function ChatsContent() {
         workingShelfEnabled,
         workingShelfExpanded,
         projectFolders,
-        inboxReturnAt: inbox.returnedAt,
-        isWorking: inbox.isWorking,
+        isWorking,
         snoozedShelfExpanded,
         settledShelfExpanded,
         selectedThreadKey,
@@ -993,7 +987,7 @@ function ChatsContent() {
       workingShelfEnabled,
       workingShelfExpanded,
       projectFolders,
-      inbox,
+      isWorking,
       snoozedShelfExpanded,
       settledShelfExpanded,
       toggledGroupKeys,
@@ -1023,21 +1017,13 @@ function ChatsContent() {
   const items = useMemo(
     () =>
       buildThreadListRowItems({
-        items: layout.items,
+        ...layout,
         pendingTasks,
-        projectFolders: layout.projectFolders,
-        workingCount: layout.workingCount,
         workingShelfExpanded,
-        workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
-        snoozedCount: layout.snoozedCount,
         snoozedShelfExpanded,
-        snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
-        settledCount: layout.settledCount,
         settledShelfExpanded,
-        settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
         snoozeLabelNow,
         moveAvailability,
-        groupHeadings: layout.groupHeadings,
         resolve: m,
       }),
     [
@@ -1251,9 +1237,8 @@ function ChatsContent() {
           listEnvironments.autoSettleOptOutEnvironmentIds.has(environmentId),
         titleRegenerationSupported:
           listEnvironments.titleRegenerationEnvironmentIds.has(environmentId),
-        reorderSupported: pinned
-          ? pinReorderEnvironmentIds.has(environmentId)
-          : !activeReorderDisabled && activeReorderEnvironmentIds.has(environmentId),
+        reorderSupported:
+          pinned && thread.pinnedAt != null && pinReorderEnvironmentIds.has(environmentId),
         searchMatch,
         // Only rows that show the query get it, so a new one does not render the others.
         searchQuery: searchMatch ? rowSearchQuery : "",
@@ -1280,8 +1265,6 @@ function ChatsContent() {
       settlementEnvironmentIds,
       snoozeEnvironmentIds,
       pinReorderEnvironmentIds,
-      activeReorderDisabled,
-      activeReorderEnvironmentIds,
       layout.contentOnlyThreadKeys,
       searchMatches,
       rowSearchQuery,
@@ -1550,6 +1533,12 @@ function ChatsContent() {
             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
           },
         });
+      } else if (entry.type === "list-section-header") {
+        listRows.push({
+          type: "sectionHeader",
+          key: entry.key,
+          data: { section: entry.section, count: entry.count, sidebarPane: inSidebar },
+        });
       } else {
         const kind: ShelfKind =
           entry.type === "list-working-shelf"
@@ -1800,7 +1789,7 @@ function ChatsContent() {
 
   return (
     <View layout={{ flex: 1 }} style={{ background: inSidebar ? theme.drawer : theme.screen }}>
-      {focused ? null : <HiddenInboxObserver searching={searching} />}
+      {focused ? null : <HiddenWorkingObserver searching={searching} />}
       <NavigationBar
         title={{
           text: "T3 Code",

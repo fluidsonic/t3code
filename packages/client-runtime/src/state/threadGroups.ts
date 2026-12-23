@@ -31,17 +31,10 @@ export function threadGroups<T extends Grouped>(threads: readonly T[]) {
   return groups;
 }
 
-// Each block takes its highest member's position in the shelf order. With `groupsFirst`, the
-// blocks keep that order but list before every ungrouped thread. Pinned keeps the order of its
-// pins, and Settled the order it pages in, so neither asks for it.
-export function adjacentGroupMembers<T extends Grouped>(
-  threads: readonly T[],
-  groupsFirst = false,
-): readonly T[] {
+// Each block takes its highest member's position in the section's order.
+export function adjacentGroupMembers<T extends Grouped>(threads: readonly T[]): readonly T[] {
   const groups = threadGroups(threads);
   if (groups.size === 0) return threads;
-  if (groupsFirst)
-    return [...groups.values()].flat().concat(threads.filter((thread) => !thread.group));
   const result: T[] = [];
   for (const thread of threads) {
     if (!thread.group) result.push(thread);
@@ -54,17 +47,24 @@ export function adjacentGroupMembers<T extends Grouped>(
   return result;
 }
 
-// A pinned member keeps the whole group in Pinned. Snoozed and settled members are not passed in:
-// those decisions stay per thread.
-export function placePinnedGroups<T extends Grouped>(pinned: T[], active: T[]) {
-  const pinnedGroups = new Set<string>();
-  for (const thread of pinned) if (thread.group) pinnedGroups.add(thread.group.id);
-  if (pinnedGroups.size === 0) return;
-  const stay: T[] = [];
-  for (const thread of active.splice(0)) {
-    (thread.group && pinnedGroups.has(thread.group.id) ? pinned : stay).push(thread);
+const LIVE_SECTIONS: readonly ThreadListSection[] = ["pinned", "input", "working", "active"];
+
+/**
+ * A group's live threads list together, in the first of Pinned, Input needed, Working and Idle
+ * that any of them is in. Snoozed and settled threads keep their own sections.
+ */
+export function placeLiveGroups<T extends Grouped>(sections: Map<T, ThreadListSection>) {
+  const groupRank = new Map<string, number>();
+  for (const [thread, section] of sections) {
+    const rank = LIVE_SECTIONS.indexOf(section);
+    if (!thread.group || rank < 0) continue;
+    groupRank.set(thread.group.id, Math.min(groupRank.get(thread.group.id) ?? rank, rank));
   }
-  active.push(...stay);
+  if (groupRank.size === 0) return;
+  for (const [thread, section] of sections) {
+    if (thread.group && LIVE_SECTIONS.includes(section))
+      sections.set(thread, LIVE_SECTIONS[groupRank.get(thread.group.id)!]!);
+  }
 }
 
 type Pinnable = Grouped & {
