@@ -51,6 +51,13 @@ export function composerCommandKeyHandler(input: {
   readonly readPromptHistory: ChatComposerProps["readPromptHistory"];
   readonly canRecallPromptHistory: (targetKey: string, edge: "start" | "end") => boolean;
   readonly pendingPromptHistoryRef: RefObject<{ targetKey: string } | null>;
+  /**
+   * Whether a recalled command comes back as one; see `useComposerShellMode`. Without it, history
+   * recalls every message as its text, as before shell commands.
+   */
+  readonly shellCommandsAvailable: boolean;
+  /** The composer runs its shell-aware code; see `useComposerShellMode`'s `active`. */
+  readonly shellModeActive: boolean;
   readonly promptHistoryPositionRef: RefObject<{
     targetKey: string;
     position: ComposerPromptHistoryPosition;
@@ -63,6 +70,7 @@ export function composerCommandKeyHandler(input: {
   readonly setComposerDraftPrompt: (
     target: ChatComposerProps["composerDraftTarget"],
     prompt: string,
+    options?: { readonly shellMode?: boolean },
   ) => void;
   readonly setComposerDraftThreadContexts: (
     target: ChatComposerProps["composerDraftTarget"],
@@ -110,6 +118,8 @@ export function composerCommandKeyHandler(input: {
     readPromptHistory,
     canRecallPromptHistory,
     pendingPromptHistoryRef,
+    shellCommandsAvailable,
+    shellModeActive,
     promptHistoryPositionRef,
     composerDraftTarget,
     promptRef,
@@ -141,12 +151,24 @@ export function composerCommandKeyHandler(input: {
   const replacePromptFromHistory = (
     nextPrompt: string,
     mentions: ComposerPromptHistoryMentions,
+    recalledCommand: boolean,
   ) => {
     promptRef.current = nextPrompt;
-    setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+    // A stopped command recalls as one even without shell commands, and the next step away from
+    // it must leave shell mode.
+    const shellAware = shellCommandsAvailable || shellModeActive || recalledCommand;
+    if (shellAware) {
+      setComposerDraftPrompt(composerDraftTarget, nextPrompt, { shellMode: recalledCommand });
+    } else {
+      setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+    }
     setComposerDraftThreadContexts(composerDraftTarget, mentions.threadContexts);
     setComposerDraftEnvironmentContexts(composerDraftTarget, mentions.environmentContexts);
-    setComposerCursor(collapseExpandedComposerCursor(nextPrompt, nextPrompt.length));
+    setComposerCursor(
+      shellAware
+        ? collapseExpandedComposerCursor(nextPrompt, nextPrompt.length, recalledCommand)
+        : collapseExpandedComposerCursor(nextPrompt, nextPrompt.length),
+    );
     setComposerTrigger(null);
     setComposerHighlightedItemId(null);
   };
@@ -185,10 +207,10 @@ export function composerCommandKeyHandler(input: {
       promptHistoryPositionRef.current = step.position
         ? { targetKey: promptHistoryTargetKey, position: step.position }
         : null;
-      replacePromptFromHistory(step.prompt, step.mentions);
+      replacePromptFromHistory(step.prompt, step.mentions, step.shellMode);
       return true;
     };
-    const history = readPromptHistory();
+    const history = readPromptHistory({ shellCommands: shellCommandsAvailable });
     if (recallStep(history)) return true;
     if (direction === "forward" || history.earlier === null) return false;
 
@@ -207,7 +229,7 @@ export function composerCommandKeyHandler(input: {
         target.ownerDocument.activeElement === target &&
         canRecallPromptHistory(promptHistoryTargetKey, edge)
       ) {
-        recallStep(readPromptHistory());
+        recallStep(readPromptHistory({ shellCommands: shellCommandsAvailable }));
       }
       if (pendingPromptHistoryRef.current === request) pendingPromptHistoryRef.current = null;
     })();

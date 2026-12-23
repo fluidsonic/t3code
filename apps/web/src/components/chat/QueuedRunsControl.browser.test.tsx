@@ -120,6 +120,7 @@ const baseProps = {
   threadId: "thread:test" as never,
   editingRunId: null,
   editBlockedReason: null,
+  canEditShellCommands: true,
   onEditQueuedRun: () => undefined,
   onCancelEdit: () => undefined,
   timestampFormat: "locale",
@@ -274,4 +275,60 @@ it("shows model mentions in a queued message as chips", async () => {
   await expect
     .element(page.getByText("model:codex/gpt-6.1", { exact: false }))
     .not.toBeInTheDocument();
+});
+
+it("shows a queued command as `! cmd` and edits it as a command", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    canReorder: true,
+    queuedRuns: [
+      {
+        run: { id: RunId.make("run:command"), userMessageId: "message:command" },
+        text: "! npm test",
+        attachments: [],
+        stopBlocksPromotion: false,
+        shellCommand: true,
+      },
+    ],
+  };
+  const onEditQueuedRun = vi.fn();
+  await using _screen = await renderQueue({ onEditQueuedRun });
+
+  await expect.element(page.getByText("! npm test", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Edit queued message", exact: true }).click();
+  expect(onEditQueuedRun).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "! npm test", shellCommand: true }),
+  );
+});
+
+it("still shows a queued command but offers no edit once shell commands are unavailable", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    canReorder: true,
+    queuedRuns: [
+      {
+        run: { id: RunId.make("run:command"), userMessageId: "message:command" },
+        text: "npm test",
+        attachments: [],
+        stopBlocksPromotion: false,
+        shellCommand: true,
+      },
+      {
+        run: { id: RunId.make("run:message"), userMessageId: "message:message" },
+        text: "Then explain the failures",
+        attachments: [],
+        stopBlocksPromotion: false,
+      },
+    ],
+  };
+  await using _screen = await renderQueue({ canEditShellCommands: false });
+
+  await expect.element(page.getByText("! npm test", { exact: true }).first()).toBeVisible();
+  const editButtons = page.getByRole("button", { name: "Edit queued message", exact: true });
+  await expect.element(editButtons.nth(0)).toBeDisabled();
+  await expect.element(editButtons.nth(1)).toBeEnabled();
 });
