@@ -8129,5 +8129,12 @@
   "bd119eaca90fe559": ["Abgemeldet werden: ", ["clients"], "."],
   "33a463528e3f883a": "Auch unbenutzte Kopplungslinks funktionieren dann nicht mehr.",
   "bac62ec12d456c64": "Mit jeder Sitzung starten",
-  "18865b1ff5d8d40d": "Sonst starten Agenten ihn, sobald sie zum ersten Mal eines seiner Tools nutzen. Schalte das für Server ein, die Dateien überwachen oder einen Port öffnen."
+  "18865b1ff5d8d40d": "Sonst starten Agenten ihn, sobald sie zum ersten Mal eines seiner Tools nutzen. Schalte das für Server ein, die Dateien überwachen oder einen Port öffnen.",
+  "dff62358214c4f06": "Genehmigung ausklappen",
+  "82f00641ec7dd22c": "Genehmigung einklappen",
+  "c9abb1f1d73b02f5": "Befehlsgenehmigung",
+  "477d148a74f0ac47": "Genehmigung der Dateiänderung",
+  "869abeccaab20e89": "Genehmigung zum Lesen der Datei",
+  "aeb4576691e3b4e5": "Genehmigung der App-Berechtigung",
+  "d59f43c16eeb635a": "Genehmigung des App-Zugriffs"
 }
