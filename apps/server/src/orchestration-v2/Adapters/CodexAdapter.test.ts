@@ -1,3 +1,4 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Path from "effect/Path";
 import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
 import { ServerConfig } from "../../config.ts";
@@ -224,6 +225,8 @@ describe("CodexAdapter runtime policy", () => {
     Effect.gen(function* () {
       const build = (
         runtimeMode: "approval-required" | "auto-accept-edits" | "auto" | "full-access",
+        overrides: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy> = {},
+        configuredWorkspaceWrite: CodexSchema.V2SandboxWorkspaceWrite = CODEX_TEST_WORKSPACE_WRITE_CONFIG,
       ) =>
         CodexAdapter.buildCodexTurnStartParams({
           nativeThreadId: `native-${runtimeMode}`,
@@ -232,11 +235,13 @@ describe("CodexAdapter runtime policy", () => {
             runtimeMode,
             interactionMode: "default",
             cwd: null,
+            ...overrides,
           },
           modelSelection: {
             instanceId: ProviderInstanceId.make("codex"),
             model: "gpt-5.4",
           },
+          configuredWorkspaceWrite,
         });
 
       const approvalRequired = yield* build("approval-required");
@@ -246,13 +251,24 @@ describe("CodexAdapter runtime policy", () => {
 
       assert.equal(approvalRequired.approvalPolicy, "untrusted");
       assert.equal(approvalRequired.approvalsReviewer, "user");
-      assert.equal(approvalRequired.sandboxPolicy?.type, "readOnly");
+      assert.deepEqual(approvalRequired.sandboxPolicy, { type: "readOnly" });
       assert.equal(autoAcceptEdits.approvalPolicy, "on-request");
       assert.equal(autoAcceptEdits.approvalsReviewer, "user");
-      assert.equal(autoAcceptEdits.sandboxPolicy?.type, "workspaceWrite");
+      assert.deepEqual(autoAcceptEdits.sandboxPolicy, CODEX_TEST_CONFIGURED_WORKSPACE_WRITE);
       assert.equal(auto.approvalPolicy, "on-request");
       assert.equal(auto.approvalsReviewer, "auto_review");
-      assert.equal(auto.sandboxPolicy?.type, "workspaceWrite");
+      assert.deepEqual(auto.sandboxPolicy, CODEX_TEST_CONFIGURED_WORKSPACE_WRITE);
+      assert.deepEqual(
+        (yield* build("auto", { sandboxPolicy: { type: "workspaceWrite" } })).sandboxPolicy,
+        { type: "workspaceWrite" },
+      );
+      assert.deepEqual((yield* build("auto", {}, { writable_roots: [] })).sandboxPolicy, {
+        type: "workspaceWrite",
+        writableRoots: [],
+        networkAccess: false,
+        excludeTmpdirEnvVar: false,
+        excludeSlashTmp: false,
+      });
       assert.deepEqual(fullAccess.approvalPolicy, {
         granular: {
           mcp_elicitations: true,
@@ -263,11 +279,11 @@ describe("CodexAdapter runtime policy", () => {
         },
       });
       assert.equal(fullAccess.approvalsReviewer, "user");
-      assert.equal(fullAccess.sandboxPolicy?.type, "dangerFullAccess");
+      assert.deepEqual(fullAccess.sandboxPolicy, { type: "dangerFullAccess" });
     }),
   );
 
-  it.effect("grants a multi-folder thread's other folders only to a writable sandbox", () =>
+  it.effect("grants a thread's other folders and Git directories only to a writable sandbox", () =>
     Effect.gen(function* () {
       const workspace = {
         folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
@@ -280,12 +296,13 @@ describe("CodexAdapter runtime policy", () => {
           runtimePolicy: { runtimeMode, interactionMode: "default", cwd: "/work/app", workspace },
           modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
           hasT3Mcp: false,
+          gitDirectories: ["/repos/app/.git"],
         });
 
       const autoAcceptEdits = yield* build("auto-accept-edits");
       assert.deepEqual(autoAcceptEdits.sandboxPolicy, {
         type: "workspaceWrite",
-        writableRoots: ["/work/api"],
+        writableRoots: ["/work/api", "/repos/app/.git"],
       });
       assert.deepEqual((yield* build("approval-required")).sandboxPolicy, { type: "readOnly" });
       assert.deepEqual((yield* build("full-access")).sandboxPolicy, { type: "dangerFullAccess" });
@@ -296,6 +313,35 @@ describe("CodexAdapter runtime policy", () => {
         "- api (Git repository): /work/api",
       );
     }),
+  );
+
+  it.effect("finds the Git directories a linked worktree writes outside its checkout", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.realPath(yield* fileSystem.makeTempDirectoryScoped());
+      const commonDir = path.join(root, "repo", ".git");
+      const gitDir = path.join(commonDir, "worktrees", "feature");
+      const worktree = path.join(root, "feature");
+      const submodule = path.join(root, "submodule");
+      yield* fileSystem.makeDirectory(gitDir, { recursive: true });
+      yield* fileSystem.makeDirectory(worktree);
+      yield* fileSystem.makeDirectory(submodule);
+      yield* fileSystem.writeFileString(path.join(gitDir, "commondir"), "../..\n");
+      yield* fileSystem.writeFileString(path.join(worktree, ".git"), `gitdir: ${gitDir}\n`);
+      yield* fileSystem.writeFileString(
+        path.join(submodule, ".git"),
+        "gitdir: ../repo/.git/modules/submodule\n",
+      );
+      const find = (folder: string) =>
+        CodexAdapter.linkedWorktreeGitDirectories(fileSystem, path, folder);
+
+      assert.deepEqual(yield* find(worktree), [gitDir, commonDir]);
+      // A submodule's Git dir has no shared one.
+      assert.deepEqual(yield* find(submodule), [path.join(commonDir, "modules", "submodule")]);
+      assert.deepEqual(yield* find(path.join(root, "repo")), []);
+      assert.deepEqual(yield* find(path.join(root, "missing")), []);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect("sends MCP app model context as untrusted Codex context", () =>
@@ -610,6 +656,20 @@ const CODEX_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterRuntimePolicy.m
   interactionMode: "default",
   cwd: "/workspace",
 });
+/** `[sandbox_workspace_write]` as Codex's config/read reports it. */
+const CODEX_TEST_WORKSPACE_WRITE_CONFIG = {
+  writable_roots: ["/cache"],
+  network_access: true,
+  exclude_tmpdir_env_var: true,
+  exclude_slash_tmp: true,
+} satisfies CodexSchema.V2SandboxWorkspaceWrite;
+const CODEX_TEST_CONFIGURED_WORKSPACE_WRITE = {
+  type: "workspaceWrite",
+  writableRoots: ["/cache"],
+  networkAccess: true,
+  excludeTmpdirEnvVar: true,
+  excludeSlashTmp: true,
+} as const;
 const T3_THREAD_ENV_KEY = "shell_environment_policy.set.T3CODE_THREAD_ID";
 const threadEnvOf = (params: unknown) =>
   Predicate.hasProperty(params, "config") && Predicate.hasProperty(params.config, T3_THREAD_ENV_KEY)
@@ -1431,6 +1491,72 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  const configured = { sandbox_workspace_write: CODEX_TEST_WORKSPACE_WRITE_CONFIG };
+  it.effect.each([
+    {
+      name: "keeps the configured workspace-write settings",
+      config: configured,
+      requirements: null,
+      sandboxPolicy: CODEX_TEST_CONFIGURED_WORKSPACE_WRITE,
+    },
+    {
+      name: "keeps the bare policy under a selected permission profile",
+      config: { ...configured, default_permissions: ":workspace" },
+      sandboxPolicy: { type: "workspaceWrite" },
+    },
+    {
+      name: "keeps the bare policy under managed permission profiles",
+      config: configured,
+      requirements: { allowedPermissionProfiles: { ":workspace": true } },
+      sandboxPolicy: { type: "workspaceWrite" },
+    },
+    {
+      name: "keeps the bare policy when the config is unreadable",
+      config: "unreadable",
+      sandboxPolicy: { type: "workspaceWrite" },
+    },
+    {
+      name: "keeps the bare policy when the requirements are unreadable",
+      config: configured,
+      requirements: "unreadable",
+      sandboxPolicy: { type: "workspaceWrite" },
+    },
+  ] as const)("auto turns $name", ({ config, sandboxPolicy, ...row }) =>
+    Effect.gen(function* () {
+      const unreadable = (method: string) =>
+        Effect.fail(codexRpcError(method, -32603, "invalid configuration"));
+      // Only the turn's reads answer with the scripted config; opening the thread reads it too.
+      let turnStarting = false;
+      const { thread, controller } = yield* openCodexHarness({
+        scenario: "workspace-write-config",
+        client: {
+          onRequest: (method, _params, _ctrl, fallback) => {
+            if (!turnStarting) return fallback();
+            if (method === "config/read") {
+              return config === "unreadable"
+                ? unreadable(method)
+                : Effect.succeed({ config, origins: {} });
+            }
+            if (method === "configRequirements/read" && "requirements" in row) {
+              return row.requirements === "unreadable"
+                ? unreadable(method)
+                : Effect.succeed({ requirements: row.requirements });
+            }
+            return fallback();
+          },
+        },
+      });
+      turnStarting = true;
+      const turn = yield* thread.startTurn("fetch", { runtimePolicy: { runtimeMode: "auto" } });
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      const start = controller.requests().findLast((request) => request.method === "turn/start");
+      assert.deepEqual(
+        (start?.params as { readonly sandboxPolicy?: unknown } | undefined)?.sandboxPolicy,
+        sandboxPolicy,
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect(
     "a steer changing the service tier still steers when Codex rejects settings update",
     () =>
@@ -1544,6 +1670,9 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       if (scenario.recorded) {
         const suggestion = yield* harness.awaitEventOf("prompt_suggestion.updated");
         assert.equal(suggestion.runId, turn.runId);
+      }
+      if (scenario.rejected || scenario.recorded) {
+        yield* harness.awaitEventOf("steer.updated", (event) => event.status !== "pending");
       }
       assert.deepEqual(
         harness.eventsOf("steer.updated").map((event) => ({
