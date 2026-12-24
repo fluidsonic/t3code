@@ -529,6 +529,32 @@ const SHELF_COPY = {
   },
 } as const;
 
+export function ThreadListSectionHeader(
+  props: Pick<ThreadListShelfHeaderProps, "count" | "pane"> & {
+    readonly section: "input" | "active";
+  },
+) {
+  const m = useMessages();
+  const sidebarPane = props.pane === "sidebar";
+  const tone = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
+  return (
+    <View
+      accessible
+      accessibilityRole="header"
+      className={cn("min-h-8 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
+    >
+      <Text className={cn("min-w-0 flex-1 text-xs font-t3-medium", tone)} numberOfLines={1}>
+        {m(
+          props.section === "input"
+            ? msg({ context: "sidebar section" })`Input needed`
+            : msg({ context: "sidebar section" })`Idle`,
+        )}
+      </Text>
+      <Text className={cn("shrink-0 text-xs tabular-nums", tone)}>{props.count}</Text>
+    </View>
+  );
+}
+
 function ThreadListShelfHeader(
   props: ThreadListShelfHeaderProps & { readonly kind: keyof typeof SHELF_COPY },
 ) {
@@ -1825,10 +1851,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               attributes: { disabled: props.canMoveDown !== true },
             } satisfies MenuAction,
           ]
-        : props.pinningSupported
-          ? [{ id: "arrange", title: gt`Arrange threads…`, image: "line.3.horizontal" }]
-          : [],
-    [gt, props.canMoveDown, props.canMoveUp, props.pinningSupported, props.reorderSupported],
+        : [],
+    [gt, props.canMoveDown, props.canMoveUp, props.reorderSupported],
   );
   const pinMenuItems = useMemo<MenuAction[]>(
     () =>
