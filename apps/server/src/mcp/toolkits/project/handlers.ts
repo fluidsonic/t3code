@@ -18,6 +18,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
 import type { TaskFolderError } from "@t3tools/contracts/workspaceFolders";
 import type * as Tool from "effect/ai/Tool";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -235,11 +236,25 @@ const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
 );
 
 const NOTICE_WAIT_MS = 24 * 60 * 60 * 1000;
+const LINKED_NOTICE_RETRY = Schedule.exponential(Duration.seconds(2)).pipe(
+  Schedule.modifyDelay(({ duration }) =>
+    Effect.succeed(Duration.min(duration, Duration.minutes(1))),
+  ),
+);
+// Asking a linked environment again cannot change these answers.
+const FINAL_LINK_FAILURES: ReadonlySet<OrchestratorMcpFailure["code"]> = new Set([
+  "thread_not_found",
+  "run_not_found",
+  "capability_denied",
+  "invalid_request",
+  "runtime_mode_escalation_denied",
+]);
 
 /**
  * For `notifyOnCompletion`: sends one message to the caller once the launch's first run and the
- * work it delegated end. Best effort and detached from the tool call: a restart, a lost link or
- * any error drops it. Stable ids make a launch retry's second notice a replay.
+ * work it delegated end. Best effort and detached from the tool call: a restart drops it. A linked
+ * environment that stops answering is asked again until the deadline. Stable ids make a launch
+ * retry's second notice a replay.
  */
 const notifyWhenLaunchEnds = Effect.fn("mcp.notifyWhenLaunchEnds")(
   function* (
@@ -279,6 +294,10 @@ const notifyWhenLaunchEnds = Effect.fn("mcp.notifyWhenLaunchEnds")(
                 untilDelegatedWorkSettled: true,
               })
               .pipe(
+                Effect.retry({
+                  schedule: LINKED_NOTICE_RETRY,
+                  while: (error) => !FINAL_LINK_FAILURES.has(error.code),
+                }),
                 Effect.repeat({
                   while: (result) => result.timedOut,
                   schedule: Schedule.spaced("1 second"),
