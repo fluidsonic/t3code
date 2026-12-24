@@ -21,6 +21,7 @@ describe("queued run delivery order", () => {
     ["wake notifications", { notification }],
   ])("delivers %s and queued messages in request order, keeping manual queue order", (_, kind) => {
     const projection = {
+      thread: {},
       messages: [
         { id: "message:old" },
         { id: "message:moved" },
@@ -73,6 +74,7 @@ describe("queued run delivery order", () => {
 
   it("keeps manual queue order for queued messages when history holds automatic ones", () => {
     const projection = {
+      thread: {},
       messages: [
         { id: "message:delivered-wake", notification },
         { id: "message:first" },
@@ -115,6 +117,7 @@ describe("queued run delivery order", () => {
     // Positions an older server saved after moving the message to the end of the queue: it put
     // completions first and counted the wake as a message.
     const projection = {
+      thread: {},
       messages: [
         { id: "message:wake", notification },
         { id: "message:user" },
@@ -157,6 +160,7 @@ describe("queued run delivery order", () => {
 
   it("keeps a requeued wake ahead of the later wakes it was placed before", () => {
     const projection = {
+      thread: {},
       messages: [
         { id: "message:requeued", notification },
         { id: "message:waiting", notification },
@@ -184,6 +188,53 @@ describe("queued run delivery order", () => {
     expect(queuedRunsInDeliveryOrder(projection).map((run) => run.id)).toEqual([
       "run:requeued",
       "run:waiting",
+    ]);
+  });
+
+  it("puts a steer that waits for shell commands first", () => {
+    const projection = {
+      thread: { hasShellCommands: true },
+      messages: [
+        { id: "message:queued" },
+        {
+          id: "message:automatic",
+          delegatedCompletion: { generation: 1, parentRunId: "run:parent", taskIds: ["task"] },
+        },
+        { id: "message:steer", shellSteer: true },
+      ],
+      runs: [
+        {
+          id: "run:queued",
+          ordinal: 2,
+          queuePosition: 1,
+          requestedAt: at("10:00:00"),
+          status: "queued",
+          userMessageId: "message:queued",
+        },
+        {
+          id: "run:automatic",
+          ordinal: 3,
+          queuePosition: 2,
+          requestedAt: at("10:01:00"),
+          status: "queued",
+          userMessageId: "message:automatic",
+        },
+        {
+          id: "run:steer",
+          ordinal: 4,
+          queuePosition: 3,
+          requestedAt: at("10:02:00"),
+          status: "queued",
+          userMessageId: "message:steer",
+        },
+      ],
+    } as never;
+
+    // The steer jumps both queues; the rest keep request order.
+    expect(queuedRunsInDeliveryOrder(projection).map((run) => run.id)).toEqual([
+      "run:steer",
+      "run:queued",
+      "run:automatic",
     ]);
   });
 });
