@@ -209,22 +209,22 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
   approval: {
     label: msg({ context: "thread status, waiting for approval" })`Approval`,
     icon: "exclamationmark.shield.fill",
-    className: "text-warning-foreground",
-    iconTintClassName: "accent-warning-foreground",
+    className: "text-adaptive-orange-500-400",
+    iconTintClassName: "accent-adaptive-orange-500-400",
   },
   input: {
     label: msg({ context: "thread status, waiting for user input" })`Input`,
     icon: "questionmark.circle.fill",
-    className: "text-adaptive-indigo-600-300",
-    iconTintClassName: "accent-adaptive-indigo-600-300",
+    className: "text-adaptive-orange-500-400",
+    iconTintClassName: "accent-adaptive-orange-500-400",
   },
   action: {
     label: msg({
       context: "thread status, the agent waits until the user does something outside the thread",
     })`Needs you`,
     icon: "person.crop.circle.badge.exclamationmark.fill",
-    className: "text-adaptive-indigo-600-300",
-    iconTintClassName: "accent-adaptive-indigo-600-300",
+    className: "text-adaptive-orange-500-400",
+    iconTintClassName: "accent-adaptive-orange-500-400",
   },
   request: {
     label: msg({ context: "thread status, a guest request is waiting" })`Request`,
@@ -259,8 +259,8 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
   limited: {
     label: msg({ context: "thread status, usage limit reached" })`Limited`,
     icon: "exclamationmark.circle.fill",
-    className: "text-warning-foreground",
-    iconTintClassName: "accent-warning-foreground",
+    className: "text-foreground-muted",
+    iconTintClassName: "accent-foreground-muted",
   },
 };
 // Android's Tabler glyphs fill 20 of their 24 units (the filled alarm only 18); SF Symbols and
@@ -350,7 +350,7 @@ export function ThreadRowStatus(props: {
           name="alarm.fill"
           size={WOKE_ICON_SIZE}
           tintColorClassName={
-            selected ? selectedThreadRowColors.iconTintClassName : "accent-adaptive-sky-600-400"
+            selected ? selectedThreadRowColors.iconTintClassName : "accent-foreground-muted"
           }
           type="monochrome"
           weight="semibold"
@@ -358,7 +358,7 @@ export function ThreadRowStatus(props: {
         <Text
           className={cn(
             "text-xs font-t3-bold",
-            selected ? selectedThreadRowColors.foregroundClassName : "text-adaptive-sky-600-400",
+            selected ? selectedThreadRowColors.foregroundClassName : "text-foreground-muted",
           )}
         >
           {gt({ context: "thread came back from snooze" })`Woke`}
