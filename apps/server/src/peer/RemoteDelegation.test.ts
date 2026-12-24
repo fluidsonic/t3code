@@ -384,6 +384,11 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
     getThreadRecords: (threadId) => requireThreadRecords(threadId),
     getRunCount: (threadId) =>
       requireThreadRecords(threadId).pipe(Effect.map((projection) => projection.runs.length)),
+    getThreadUsage: () =>
+      Effect.succeed({
+        total: { ...ProjectionStore.emptyTokenUsageTotals, activeMs: 0 },
+        runs: [],
+      }),
     waitForThread: (input) =>
       Effect.gen(function* () {
         yield* Ref.update(thread.waitedFor, (seen) => [...seen, input.runId]);
@@ -685,6 +690,8 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
           ),
         getRunCount: (threadId) =>
           there(mocked.getRunCount(threadId), (real) => real.getRunCount(threadId)),
+        getThreadUsage: (threadId, runIds, now) =>
+          there(mocked.getThreadUsage(), (real) => real.getThreadUsage(threadId, runIds, now)),
         waitForThread: (input) =>
           there(mocked.waitForThread(input), (real) => real.waitForThread(input)),
         getTimelinePage: (threadId, options) =>
