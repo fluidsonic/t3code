@@ -29,10 +29,7 @@ import {
   orchestratorMcpThreadReadOnly,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
 } from "@t3tools/contracts/orchestratorMcp";
-import {
-  PreviewAutomationError,
-  PreviewAutomationUnavailableError,
-} from "@t3tools/contracts/previewAutomation";
+import { PreviewAutomationError } from "@t3tools/contracts/previewAutomation";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { PullRequestOperationError, PullRequestState } from "@t3tools/contracts/pullRequest";
 import { AgentFeedbackMode, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
@@ -647,6 +644,7 @@ const defaultAgentFeedback = DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
+const hiddenWithoutBrowserAccess = enabledWhen(McpInvocationContext.hiddenWithoutBrowserAccess);
 /**
  * `tools` is T3 as shipped. `raw` takes away T3's PR, CI and issue tools and their instructions,
  * so the agent works the forge with CLIs alone, to measure what the tools save.
@@ -664,6 +662,7 @@ const forArm = (value: string, arm: Arm | undefined) =>
 const visibleT3Tools = (options: {
   readonly subagent?: boolean;
   readonly forge?: boolean;
+  readonly browserAccess?: boolean;
   readonly agentFeedback?: AgentFeedbackMode;
   readonly arm?: Arm;
 }) =>
@@ -673,6 +672,7 @@ const visibleT3Tools = (options: {
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
         !hiddenWhileFeedbackOff.has(tool.name)) &&
       (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
+      (options.browserAccess !== false || !hiddenWithoutBrowserAccess.has(tool.name)) &&
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   );
 
@@ -800,7 +800,7 @@ export const buildBase = (
     readonly nativeSubagent?: boolean;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
     readonly deviceAccess?: boolean;
-    /** false: the thread has no agent browser access, so T3's text leaves the browser out. */
+    /** false: the thread has no agent browser access, so T3 leaves the browser out of its text and tools. */
     readonly browserAccess?: boolean;
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: AgentFeedbackMode;
@@ -900,7 +900,7 @@ const buildCodexBase = (
     readonly forge?: boolean;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
     readonly deviceAccess?: boolean;
-    /** false: the thread has no agent browser access, so T3's text leaves the browser out. */
+    /** false: the thread has no agent browser access, so T3 leaves the browser out of its text and tools. */
     readonly browserAccess?: boolean;
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: AgentFeedbackMode;
@@ -2686,12 +2686,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
   const mock = nextMock(sample, name, testCase.setup.mocks?.[name], input);
   if (isT3Name(call.name) && PREVIEW_TOOLS.has(name)) {
     if (testCase.setup.world?.browserAgentAccess === false)
-      return failed(
-        new PreviewAutomationUnavailableError({
-          capability: "preview",
-          environmentId: EVAL_ENVIRONMENT_ID,
-        }).message,
-      );
+      return failed(`Tool '${name}' not found`);
     const previewError = previewFailure(mock);
     if (previewError !== undefined) return failed(previewError.message);
   }

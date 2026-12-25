@@ -107,7 +107,7 @@ describe("Pi orchestration prompt section", () => {
         (await withoutBrowser.handlers.get("before_agent_start")!(event, {
           ui: { notify: assert.fail },
         }))!.systemPrompt,
-        "## T3 Code browser",
+        "browser",
       );
       const sections = {};
       await hook(

@@ -50,6 +50,7 @@ export function buildCodexAdditionalContext(
   return {
     ...Object.fromEntries(
       t3CodeOrchestrationSections(availability.nativeSubagents, {
+        browserTools: availability.browser,
         themeRouting: true,
         widgetRouting: availability.homeWidgets === true,
       }).map((section, index) => [
