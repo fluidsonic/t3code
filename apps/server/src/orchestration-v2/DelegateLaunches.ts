@@ -33,6 +33,9 @@ const BACKOFF_MS = 2_000;
 // A queue suits a retry that clears soon. A confirmed reset further out than
 // this fails the start, so its parent hears about it now and can go elsewhere.
 const LONG_HOLD_MS = 5 * 60_000;
+// An account that grants no start for this long refuses its queued starts, so a
+// parent hears why instead of idling on a child that never begins.
+const START_DEADLINE_MS = 10 * 60_000;
 
 type Pressure =
   | { readonly phase: "healthy" }
@@ -147,6 +150,16 @@ export interface LaunchSlot {
   readonly setResendWaiting?: (waiting: boolean) => Effect.Effect<void, EffectOutboxError>;
 }
 
+export interface StartHold {
+  readonly until: number | null;
+  readonly reason: "usage_limit" | "provider_busy";
+}
+
+/** Why a queued start settles without starting; the caller fails the run with it. */
+export type StartRefusal =
+  | { readonly reason: "usage_limit"; readonly until: number }
+  | { readonly reason: "stalled"; readonly waitedMs: number; readonly hold: StartHold | undefined };
+
 interface Job {
   readonly checkout: string | undefined;
   readonly instanceId: ProviderInstanceId;
@@ -158,8 +171,8 @@ interface Job {
   readonly arrival: number;
   parentTurn: number;
   grantOrder?: number;
-  /** Resolves with the reset a long hold refuses the start until. */
-  ready: Deferred.Deferred<number | undefined>;
+  readonly queuedAt: number;
+  ready: Deferred.Deferred<StartRefusal | undefined>;
 }
 interface QuotaHold {
   readonly model?: string | Pick<ServerProviderUsageWindow, "id" | "modelIds">;
@@ -272,6 +285,7 @@ function reconcileQuota(
 
 interface Account {
   login?: { auth: ServerProvider["auth"]; at: number };
+  grantedAt?: number;
   quota?: QuotaHold;
   pressure: Pressure;
   readonly modelResets: Map<string, QuotaHold>;
@@ -349,6 +363,19 @@ function limitedUntil(account: Account, model: string | undefined, now: number) 
   return reset - now > LONG_HOLD_MS ? reset : undefined;
 }
 
+function holdOf(account: Account, model: string | undefined, now: number): StartHold | undefined {
+  const reset = confirmedReset(account, model);
+  if (reset > now) return { until: reset, reason: "usage_limit" };
+  const { pressure } = account;
+  const until = Math.max(
+    quotaDeadline(account.quota),
+    pressure.phase === "healthy" ? 0 : pressure.nextAt,
+  );
+  // A healthy account means the job waits on its checkout or a free slot.
+  if (pressure.phase === "healthy" && until <= now) return;
+  return { until: until > now ? until : null, reason: "provider_busy" };
+}
+
 function nextJob(account: Account, waiting: ReadonlySet<string>) {
   // Siblings can inherit different rotation positions when two login queues merge.
   const heads = new Map<ThreadId, Job>();
@@ -395,20 +422,16 @@ export class DelegateLaunches extends Context.Service<
       checkout?: string,
     ) => Effect.Effect<
       {
-        /** Set when a long hold refused the start; the caller settles the run. */
-        limitedUntil: number | undefined;
+        /** Set when the start was refused instead of admitted; the caller settles the run. */
+        refusal: StartRefusal | undefined;
         valid: Effect.Effect<boolean>;
-        retry: Effect.Effect<number | undefined, EffectOutboxError>;
+        retry: Effect.Effect<StartRefusal | undefined, EffectOutboxError>;
       },
       EffectOutboxError,
       Scope.Scope
     >;
     /** Why a start is still waiting for admission, and until when if known. */
-    readonly startHold: (
-      attemptId: RunAttemptId,
-    ) => Effect.Effect<
-      { until: number | null; reason: "usage_limit" | "provider_busy" } | undefined
-    >;
+    readonly startHold: (attemptId: RunAttemptId) => Effect.Effect<StartHold | undefined>;
     readonly accepted: (attemptId: RunAttemptId) => Effect.Effect<void>;
     readonly observe: (
       instanceId: ProviderInstanceId,
@@ -724,9 +747,21 @@ const make = Effect.gen(function* () {
       }
       for (const job of pending) {
         const until = limitedUntil(account, job.model, now);
-        if (until === undefined) continue;
+        const stalledAt = Math.max(job.queuedAt, account.grantedAt ?? 0) + START_DEADLINE_MS;
+        if (until === undefined && stalledAt > now) {
+          deadline = Math.min(deadline, stalledAt);
+          continue;
+        }
         pending.delete(job);
-        yield* Deferred.succeed(job.ready, until);
+        const refusal: StartRefusal =
+          until === undefined
+            ? {
+                reason: "stalled",
+                waitedMs: now - job.queuedAt,
+                hold: holdOf(account, job.model, now),
+              }
+            : { reason: "usage_limit", until };
+        yield* Deferred.succeed(job.ready, refusal);
       }
       const blockedUntil = quotaDeadline(account.quota);
       if (blockedUntil > now) {
@@ -783,6 +818,7 @@ const make = Effect.gen(function* () {
       starting.set(account, local + 1);
       if (job.checkout) waiting.add(job.checkout);
       launches.set(job.attemptId, { launchedAt: now, phase: "granted", checkout: job.checkout });
+      account.grantedAt = now;
       deadline = Math.min(deadline, now + OBSERVATION_MS);
       yield* Deferred.succeed(job.ready, undefined);
     }
@@ -830,7 +866,8 @@ const make = Effect.gen(function* () {
     }),
     acquire: Effect.fn("DelegateLaunches.acquire")(
       function* (instanceId, parent, attemptId, slot, model, checkout) {
-        const ready = yield* Deferred.make<number | undefined>();
+        const ready = yield* Deferred.make<StartRefusal | undefined>();
+        const queuedAt = yield* Clock.currentTimeMillis;
         const { key, provider } = yield* accountKey(instanceId);
         const job = yield* Effect.acquireRelease(
           Effect.sync(() => {
@@ -848,6 +885,7 @@ const make = Effect.gen(function* () {
               slot,
               ready,
               checkout,
+              queuedAt,
             };
             account.pending.add(queued);
             return queued;
@@ -868,18 +906,18 @@ const make = Effect.gen(function* () {
           if (slot.setResendWaiting) yield* slot.setResendWaiting(true);
           yield* slot.release;
           yield* signal;
-          const limited = yield* Deferred.await(job.ready);
+          const refusal = yield* Deferred.await(job.ready);
           if (slot.setResendWaiting) yield* slot.setResendWaiting(false);
-          return limited;
+          return refusal;
         });
-        const limited = yield* wait;
+        const refusal = yield* wait;
         const retry = Effect.gen(function* () {
           const current = yield* accountKey(instanceId);
           // Transfer the grant back into the queue without a gap for a younger sibling.
           job.account.launches.delete(attemptId);
           movePending((id) => (id === instanceId ? current.key : undefined));
           job.account = accountFor(launchKey(current.key, model));
-          job.ready = Deferred.makeUnsafe<number | undefined>();
+          job.ready = Deferred.makeUnsafe<StartRefusal | undefined>();
           job.account.pending.add(job);
           return yield* wait;
         });
@@ -923,25 +961,14 @@ const make = Effect.gen(function* () {
           yield* signal;
           return true;
         });
-        return { limitedUntil: limited, valid, retry };
+        return { refusal, valid, retry };
       },
     ),
     startHold: Effect.fn("DelegateLaunches.startHold")(function* (attemptId) {
       const now = yield* Clock.currentTimeMillis;
       for (const account of accounts.values())
-        for (const job of account.pending) {
-          if (job.attemptId !== attemptId) continue;
-          const reset = confirmedReset(account, job.model);
-          if (reset > now) return { until: reset, reason: "usage_limit" as const };
-          const { pressure } = account;
-          const until = Math.max(
-            quotaDeadline(account.quota),
-            pressure.phase === "healthy" ? 0 : pressure.nextAt,
-          );
-          // A healthy account means the job waits on its checkout or a free slot.
-          if (pressure.phase === "healthy" && until <= now) return;
-          return { until: until > now ? until : null, reason: "provider_busy" as const };
-        }
+        for (const job of account.pending)
+          if (job.attemptId === attemptId) return holdOf(account, job.model, now);
     }),
     accepted: Effect.fn("DelegateLaunches.accepted")(function* (attemptId) {
       for (const account of accounts.values()) {
