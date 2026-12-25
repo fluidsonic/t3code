@@ -502,7 +502,7 @@ it.effect("keeps screenshot results only for provider instances that recover the
   ).pipe(Effect.provide(layerTest.pipe(Layer.provideMerge(McpProviderSessions.layer)))),
 );
 
-it.effect("refuses preview tools to a client outside a thread before they run", () =>
+it.effect("refuses preview tools to outside clients and threads without browser access", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     const readOnly = {
@@ -511,14 +511,17 @@ it.effect("refuses preview tools to a client outside a thread before they run", 
       requestNamespace: "client:session-1",
       client: { sessionId: "session-1", label: "Claude Code", access: "read-only" as const },
     };
-    const click = yield* server
-      .callTool({ name: "preview_act", arguments: { action: "click", locator: "text=Send" } })
-      .pipe(
-        Effect.flip,
-        Effect.provideService(McpInvocationContext.McpInvocationContext, readOnly),
-        Effect.provideService(McpSchema.McpServerClient, client),
-      );
-    expect(click.message).toContain("Tool 'preview_act' not found");
+    const withoutBrowser = { ...invocation, capabilities: new Set(["orchestration"] as const) };
+    for (const scope of [readOnly, withoutBrowser]) {
+      const click = yield* server
+        .callTool({ name: "preview_act", arguments: { action: "click", locator: "text=Send" } })
+        .pipe(
+          Effect.flip,
+          Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+      expect(click.message).toContain("Tool 'preview_act' not found");
+    }
   }).pipe(Effect.provide(layerTest)),
 );
 
