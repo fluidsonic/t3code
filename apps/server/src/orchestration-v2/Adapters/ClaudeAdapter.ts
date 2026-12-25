@@ -3253,6 +3253,7 @@ export function makeClaudeQueryOptions(input: {
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
             : t3CodeOrchestrationInstructions({
+                browserTools: input.browserToolsAvailable !== false,
                 widgetRouting: input.homeWidgetsAvailable === true,
               }) +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
