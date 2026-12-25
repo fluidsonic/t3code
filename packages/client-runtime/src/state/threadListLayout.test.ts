@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { editedThreadGroup, groupDraft, threadGroupEdits } from "../threadGroupEditor.ts";
 import { previewThreads } from "../threadRowPreviewThreads.ts";
 import { threadGroupEditTargets } from "./threadGroups.ts";
-import { sortActiveThreadsByOrderKey } from "./threadSort.ts";
 // Import through the same entry as the apps so threadList.ts initializes before threadListLayout.ts.
 import {
   buildThreadListItems,
@@ -38,27 +37,29 @@ it("offers the matching pin action in the title menu only for eligible threads",
   expect(threadTitleActions({ ...thread, archivedAt: NOW }, NOW)).toBeNull();
 });
 
-it("keeps flat project-folder rows in send order when threads share a hidden group", () => {
+it("keeps flat project-folder rows in timestamp order when threads share a hidden group", () => {
   const group = { id: "group-a", name: "Alpha" };
   const at = (minute: number) => `2026-06-01T00:0${minute}:00.000Z`;
   const thread = (id: string, sentAt: string, inGroup: boolean) => ({
-    ...active!,
+    ...pinned!,
+    pinnedAt: null,
     id: ThreadId.make(id),
-    createdAt: at(0),
-    latestUserAuthoredMessageAt: sentAt,
+    createdAt: sentAt,
+    latestRun: null,
+    unsettledAt: null,
     group: inGroup ? group : null,
   });
   const { activeThreads } = partitionThreadList({
     threads: [
       thread("older-grouped", at(1), true),
-      thread("latest", at(3), false),
-      thread("middle-grouped", at(2), true),
+      thread("middle", at(2), false),
+      thread("latest-grouped", at(3), true),
     ],
     now: NOW,
-    sortActiveBySend: true,
+    flatIdle: true,
     isWorking: () => false,
   });
-  expect(activeThreads.map((row) => row.id)).toEqual(["latest", "middle-grouped", "older-grouped"]);
+  expect(activeThreads.map((row) => row.id)).toEqual(["latest-grouped", "middle", "older-grouped"]);
 });
 
 it("swaps Snooze into full swipe without promoting the second button when snooze is gated", () => {
@@ -90,7 +91,7 @@ describe("buildThreadListItems", () => {
       working!,
       active!,
       { ...settledOpen!, settledOverride: "settled" as const },
-      { ...pinned!, pinnedAt: "2026-06-01T00:00:00.000Z" },
+      { ...pinned!, pinnedAt: "2026-06-01T00:00:00.000Z", group: { id: "p", name: "Pinned" } },
     ];
     const layout = buildThreadListItems({
       threads,
@@ -124,16 +125,16 @@ describe("buildThreadListItems", () => {
       workingShelfExpanded: true,
       settledShelfExpanded: false,
     });
-    expect(rows.map((row) => (row.type === "list-thread" ? row.item.thread.id : row.type))).toEqual(
-      [
-        pinned!.id,
-        active!.id,
-        "list-working-shelf",
-        working!.id,
-        "list-settled-shelf",
-        settledOpen!.id,
-      ],
-    );
+    expect(rows.map((row) => (row.type === "list-thread" ? row.item.thread.id : row.key))).toEqual([
+      "list-group:pinned:p",
+      pinned!.id,
+      "list-input-header",
+      active!.id,
+      "list-working-shelf",
+      working!.id,
+      "list-settled-shelf",
+      settledOpen!.id,
+    ]);
   });
 
   it("lays out collapsible group headings and shares snooze wake labels", () => {
@@ -213,8 +214,8 @@ describe("buildThreadListItems", () => {
       name: live.name,
     });
     expect(threadGroupHeadingsEqual(heading, { ...heading, group: groupA })).toBe(false);
-    expect(rows[0]).toMatchObject({ heading: { pullRequestCount: 2 } });
-    // Active groupA is toggled collapsed (no selected thread -> 0 rows under its heading).
+    expect(rows[1]).toMatchObject({ heading: { pullRequestCount: 2 } });
+    // Group A follows its input request and is collapsed.
     // Snoozed groupB starts collapsed, keeping only the selected thread with groupEnd/groupActive.
     expect(
       rows.map((row) =>
@@ -222,10 +223,12 @@ describe("buildThreadListItems", () => {
           ? `group:${row.heading.section}:${row.heading.group.id}:${row.heading.collapsed}:${row.sharedWakeLabelText !== undefined}`
           : row.type === "list-thread"
             ? `${row.item.thread.id}:end=${row.item.groupEnd === true}:active=${row.item.groupActive === true}:wake=${row.snoozeWakeLabelText !== undefined}:div=${row.showTrailingDivider}`
-            : row.type,
+            : row.key,
       ),
     ).toEqual([
-      "group:active:group-a:true:false",
+      "list-input-header",
+      "group:input:group-a:true:false",
+      "list-active-header",
       `${pinned!.id}:end=false:active=false:wake=false:div=false`,
       "list-snoozed-shelf",
       "group:snoozed:group-b:true:true",
@@ -233,17 +236,19 @@ describe("buildThreadListItems", () => {
     ]);
   });
 
-  it("sorts pinned and active threads once per shell update for move order and layout", () => {
+  it("reuses pinned order and ignores idle order keys on a shell update", () => {
     const at = (minute: number) => `2026-06-01T${String(minute).padStart(2, "0")}:00:00.000Z`;
     // Only the section sorts read order keys here, so key reads count sort passes.
     const keyReads = { pinned: 0, active: 0 };
     const threads = Array.from({ length: 12 }, (_, index) =>
       Object.defineProperties(
         {
-          ...active!,
+          ...pinned!,
           id: ThreadId.make(`thread-${index}`),
           createdAt: at(index),
           updatedAt: at(index),
+          latestRun: null,
+          unsettledAt: null,
           pinnedAt: index < 4 ? at(index) : null,
           settledOverride: index >= 9 ? ("settled" as const) : null,
         },
@@ -256,10 +261,7 @@ describe("buildThreadListItems", () => {
     const shellUpdate = (input: typeof threads) => {
       keyReads.pinned = 0;
       keyReads.active = 0;
-      const order = [
-        ...getThreadListOrderedSection({ threads: input, section: "pinned", now: NOW }),
-        ...getThreadListOrderedSection({ threads: input, section: "active", now: NOW }),
-      ];
+      const order = getThreadListOrderedSection({ threads: input, section: "pinned", now: NOW });
       const layout = buildThreadListItems({
         threads: input,
         environmentId: null,
@@ -273,13 +275,15 @@ describe("buildThreadListItems", () => {
       thread.id === "thread-6" ? { ...thread, title: "Renamed" } : thread,
     );
     const { order, layout, reads } = shellUpdate(updated);
-    keyReads.active = 0;
-    sortActiveThreadsByOrderKey(updated.slice(4, 9), undefined, updated);
-    expect(
-      [reads.pinned, reads.active],
-      "order key reads by pinned and active sorts for one shell update",
-    ).toEqual([0, keyReads.active]);
+    expect(reads).toEqual({ pinned: 0, active: 0 });
     expect(layout.items.slice(0, order.length).map((item) => item.thread)).toEqual(order);
+    expect(layout.items.slice(order.length, 9).map((item) => item.thread.id)).toEqual([
+      "thread-8",
+      "thread-7",
+      "thread-6",
+      "thread-5",
+      "thread-4",
+    ]);
   });
 });
 
