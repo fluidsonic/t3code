@@ -79,6 +79,7 @@ Act on an item once its condition holds, then remove it here.
   `135_ThreadCompletionWatches`, but upstream already has 168; a fork migration number upstream later
   reuses breaks the database). Then drop fork/69-remote-launch-notice-retry if #52287 retries
   linked waits.
-- pingdotgg/t3code#56746 (Update everything counts threads waiting on an approval as interrupted): if
-  it merges, its copy is wrong with fork/68-restart-approvals, where those threads resume and ask for
-  the approval again. Count them as resumable again in fork/68.
+- pingdotgg/t3code#63524 (host updates wait for running threads; replaces the closed #56746): if it
+  merges, it treats threads waiting on an approval as blocking the restart and says a restart cancels
+  their question, which is wrong with fork/68-restart-approvals, where those threads resume and ask
+  for the approval again. Count them as resumable again in fork/68.
