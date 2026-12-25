@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import {
+  APPROVAL_KIND_LABELS,
   approvalTextParts,
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
@@ -185,6 +186,7 @@ export function PendingApprovalCard(props: {
   );
   const responding = useAtomValue(respondingRequestsAtom)[approval.requestId] === true;
   const [explanationOpen, setExplanationOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const options: ReadonlyArray<ProviderApprovalOption> = approval.options ?? [
     { decision: "accept", label: m(msg("Allow once")) },
     { decision: "acceptForSession", label: m(msg("Allow session")) },
@@ -199,12 +201,76 @@ export function PendingApprovalCard(props: {
   const detail = !pushHooks && approval.detail ? approvalTextParts(approval.detail) : null;
   const detailText = (parts: ReadonlyArray<{ readonly text: string }>) =>
     parts.map((part) => part.text).join("");
+  if (collapsed) {
+    return (
+      <View layout={{ flexDirection: "row", justifyContent: "center" }}>
+        <View
+          layout={{ flexShrink: 1 }}
+          style={
+            isLiquidGlassSupported ? undefined : { background: theme.groupedCard, cornerRadius: 22 }
+          }
+        >
+          <GlassSurface
+            cornerRadius={22}
+            interactive
+            layout={{
+              height: 44,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingLeft: 12,
+              paddingRight: 12,
+            }}
+          >
+            <Text
+              fontSize={13}
+              fontWeight="medium"
+              color={theme.foreground}
+              layout={{ flexShrink: 1 }}
+            >
+              {m(msg("Approval needed"))}
+            </Text>
+            <Icon name="chevron.up" size={12} color={theme.icon} />
+          </GlassSurface>
+          <MenuOverlay
+            items={[]}
+            onSelect={NOOP_SELECT}
+            accessibilityTitle={m(msg("Expand approval"))}
+            onPress={() => setCollapsed(false)}
+          />
+        </View>
+      </View>
+    );
+  }
   return (
     <Card>
-      <Eyebrow>{m(msg("Approval needed"))}</Eyebrow>
+      <View
+        layout={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+      >
+        <Eyebrow>{m(msg("Approval needed"))}</Eyebrow>
+        <View
+          layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+          style={{ background: theme.subtle, cornerRadius: 22 }}
+        >
+          <Icon name="chevron.down" size={16} color={theme.icon} />
+          <MenuOverlay
+            items={[]}
+            onSelect={NOOP_SELECT}
+            accessibilityTitle={m(msg("Collapse approval"))}
+            onPress={() => setCollapsed(true)}
+          />
+        </View>
+      </View>
       <Text fontSize={18} fontWeight="bold" color={theme.foreground}>
-        {pushHooks ? m(PUSH_HOOKS_APPROVAL_QUESTION) : (approval.appName ?? approval.requestKind)}
+        {pushHooks
+          ? m(PUSH_HOOKS_APPROVAL_QUESTION)
+          : (approval.appName ?? m(APPROVAL_KIND_LABELS[approval.requestKind]))}
       </Text>
+      {approval.explanation ? (
+        <Text fontSize={14} lineHeight={20} color={theme.muted}>
+          {approval.explanation}
+        </Text>
+      ) : null}
       {pushHooks ? (
         <View layout={{ gap: 6 }}>
           {pushHooksApprovalRows(pushHooks, m).map((row) => (
