@@ -129,6 +129,7 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as ContextHandoffService from "../orchestration-v2/ContextHandoffService.ts";
+import * as DelegateLaunches from "../orchestration-v2/DelegateLaunches.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
@@ -316,6 +317,9 @@ export class OrchestratorMcpService extends Context.Service<
 >()("t3/mcp/OrchestratorMcpService") {}
 
 export const isThreadManagementError = Schema.is(ThreadManagementService.ThreadManagementError);
+
+const resetField = (usageLimitResetAt: string | undefined) =>
+  usageLimitResetAt === undefined ? {} : { usageLimitResetAt };
 
 function failure(code: OrchestratorMcpFailure["code"], message: string): OrchestratorMcpFailure {
   return new OrchestratorMcpFailure({ code, message });
@@ -1793,6 +1797,32 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  // The runtime's own queue, so a refusal here matches what a start would meet.
+  const launches = Option.getOrUndefined(
+    yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches),
+  );
+  const isoReset = (until: number | undefined) =>
+    until === undefined ? undefined : DateTime.formatIso(DateTime.makeUnsafe(until));
+  const refusedUntil = (instanceId: ModelSelection["instanceId"]) =>
+    launches?.refusedUntil(instanceId) ?? Effect.succeed(() => undefined);
+  const quotaBlocks = launches?.quotaBlocks ?? Effect.succeed([]);
+  const targetRefusedUntil = Effect.fnUntraced(function* ({
+    instanceId,
+    model,
+  }: Pick<ModelSelection, "instanceId" | "model">) {
+    const direct = (yield* refusedUntil(instanceId))(model);
+    // A typed alias resolves whatever its case, so also match the listed spellings.
+    const listed = (yield* quotaBlocks).reduce(
+      (latest, [blocked, blockedModel, until]) =>
+        blocked === instanceId &&
+        until !== null &&
+        (blockedModel === null || blockedModel.toLowerCase() === model.toLowerCase())
+          ? Math.max(latest, until)
+          : latest,
+      direct ?? 0,
+    );
+    return isoReset(listed === 0 ? undefined : listed);
+  });
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -2611,6 +2641,10 @@ const make = Effect.gen(function* () {
         model: task.model,
       };
     const heldRuns = heldQueuedRunCount(childControls.runs);
+    const startHold =
+      status === "starting" && launches !== undefined && executionRun?.activeAttemptId != null
+        ? yield* launches.startHold(executionRun.activeAttemptId)
+        : undefined;
     const result = {
       taskId: task.id,
       childThreadId: task.childThreadId,
@@ -2652,6 +2686,17 @@ const make = Effect.gen(function* () {
           ? null
           : pendingTaskApproval(childControls, task.id, childRun),
       waitTimedOut,
+      ...(startHold === undefined
+        ? {}
+        : {
+            startHeld: {
+              until:
+                startHold.until === null
+                  ? null
+                  : DateTime.formatIso(DateTime.makeUnsafe(startHold.until)),
+              reason: startHold.reason,
+            },
+          }),
     } satisfies OrchestratorMcpDelegateTaskResult;
     const runningNext =
       endsTaskWait(result) || task.completionDelivery?.state === "disposed"
@@ -3538,6 +3583,15 @@ const make = Effect.gen(function* () {
       const searchTerms = foldSearchText(input.search ?? "")
         .split(/\s+/)
         .filter(Boolean);
+      const blocks = yield* quotaBlocks;
+      const refusals = new Map(
+        yield* Effect.forEach(providers, (provider) =>
+          Effect.map(
+            refusedUntil(provider.instanceId),
+            (until) => [provider.instanceId, until] as const,
+          ),
+        ),
+      );
       return {
         parentThreadId: parent?.thread.id ?? null,
         inheritedProviderInstanceId: inherited?.instanceId ?? null,
@@ -3564,6 +3618,19 @@ const make = Effect.gen(function* () {
                 favorite.provider === provider.instanceId &&
                 resolveModelFavoriteSlug([provider], favorite) === model.slug,
             );
+          const refused = refusals.get(provider.instanceId) ?? (() => undefined);
+          const instanceReset = blocks.reduce<number | undefined>(
+            (latest, [blocked, model, until]) =>
+              blocked === provider.instanceId && model === null && until !== null
+                ? Math.max(latest ?? 0, until)
+                : latest,
+            undefined,
+          );
+          // A model only reports a reset the whole instance does not already have.
+          const modelReset = (slug: string) => {
+            const until = refused(slug);
+            return until === instanceReset ? undefined : isoReset(until);
+          };
           const { listed, omitted } = listCapabilityModels({
             provider,
             preferences: settings.providerModelPreferences?.[provider.instanceId],
@@ -3586,6 +3653,7 @@ const make = Effect.gen(function* () {
                   : { label: model.name }),
                 ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
                 ...(isFavorite(model) ? { favorite: true as const } : {}),
+                ...resetField(modelReset(model.slug)),
               };
             }),
             ...(omitted === 0 ? {} : { omittedModels: omitted }),
@@ -3596,6 +3664,7 @@ const make = Effect.gen(function* () {
             canRunChildTask: constraints.length === 0,
             canRunCrossProviderChildTask: constraints.length === 0,
             constraints: [...constraints],
+            ...resetField(isoReset(instanceReset)),
           };
         }),
         features: {
@@ -3668,6 +3737,16 @@ const make = Effect.gen(function* () {
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });
+      // A replay starts nothing, so only a new child is refused for a limit.
+      const limitedUntil = isRetryOfAcceptedDelegation
+        ? undefined
+        : yield* targetRefusedUntil(target.modelSelection);
+      if (limitedUntil !== undefined) {
+        return yield* failure(
+          "provider_unavailable",
+          `Provider ${target.modelSelection.instanceId} has reached its usage limit for ${target.modelSelection.model}, which resets at ${limitedUntil}. Delegate to another provider or model, or try again after the reset.`,
+        );
+      }
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,
