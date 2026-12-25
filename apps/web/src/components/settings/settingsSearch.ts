@@ -1032,6 +1032,15 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("click file path chip preview dialog popup modal right panel side panel")],
   },
   {
+    id: "shell-commands",
+    title: msg("Shell commands (beta)"),
+    to: "/settings/chat",
+    scope: "environment-defaults",
+    searchTerms: [
+      msg("! bang run command terminal bash zsh composer code block script beta experimental"),
+    ],
+  },
+  {
     id: "provider-update-checks",
     title: msg("Provider update checks"),
     to: "/settings/maintenance",

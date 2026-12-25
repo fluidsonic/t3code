@@ -108,6 +108,7 @@ import {
 import {
   createOrchestrationV2TurnItemVisibility,
   withPreviousProviderTurnUsage,
+  isUndeliveredUserShellCommand,
 } from "@t3tools/shared/orchestrationV2Timeline";
 import {
   deriveBlockedOnThreadWait,
@@ -186,6 +187,7 @@ import {
   type TurnFoldCandidateRun,
 } from "./threadHistoryPaging.ts";
 import { routineSpan } from "@t3tools/shared/observability";
+import { isUserShellCommandItem } from "@t3tools/provider-core/server/userShellCommand";
 
 export class ProjectionStoreApplyEventError extends Schema.TaggedError<ProjectionStoreApplyEventError>()(
   "ProjectionStoreApplyEventError",
@@ -2428,9 +2430,11 @@ function visibleTurnItemsThroughRun(input: {
       sourceItemId: row.sourceItemId,
       item: row.item,
     }));
+  const sourceHasShellCommands = input.sourceProjection.thread.hasShellCommands === true;
   const localPrefix = inheritedVisibleTurnItemsFromLocalItems(
     input.sourceProjection.turnItems.filter(
       (item) =>
+        !(sourceHasShellCommands && isUndeliveredUserShellCommand(item)) &&
         isVisible(item) &&
         isTurnItemAtOrBeforeRun({
           historyOrigin: input.sourceProjection.thread.historyOrigin,
@@ -2658,6 +2662,19 @@ export function threadShellFromProjection(
     activeProviderThreadId: projection.thread.activeProviderThreadId,
     runs,
   });
+  const runActivity = {
+    status: activityRun?.status ?? runlessWorkStatus,
+    startedAt:
+      activityRun !== null
+        ? orchestrationV2RunWorkStartedAt(activityRun)
+        : runlessWorkStatus === null
+          ? null
+          : (runlessWork?.startedAt ?? null),
+  };
+  const activity =
+    projection.thread.hasShellCommands === true
+      ? withUserShellActivity(runActivity, projection.turnItems)
+      : runActivity;
   return {
     createdBy: projection.thread.createdBy,
     creationSource: projection.thread.creationSource,
@@ -2723,13 +2740,8 @@ export function threadShellFromProjection(
     )
       ? { handoffBlocked: true as const }
       : {}),
-    activityRunStatus: activityRun?.status ?? runlessWorkStatus,
-    activityRunStartedAt:
-      activityRun !== null
-        ? orchestrationV2RunWorkStartedAt(activityRun)
-        : runlessWorkStatus === null
-          ? null
-          : (runlessWork?.startedAt ?? null),
+    activityRunStatus: activity.status,
+    activityRunStartedAt: activity.startedAt,
     status: latestRun?.status ?? "idle",
     ...threadErrorSummary(
       latestRootProviderFailure(latestRun, projection.turnItems),
@@ -2904,6 +2916,27 @@ function isInterruptibleRunForShell(run: OrchestrationV2ThreadProjection["runs"]
 }
 
 type ShellActivityRunStatus = "preparing" | "running" | "starting" | "waiting";
+
+/**
+ * A person's `! cmd` is work in progress: the thread reads as running while one runs, before its
+ * run's agent turn starts and after it ends.
+ */
+function withUserShellActivity(
+  activity: {
+    readonly status: ShellActivityRunStatus | null;
+    readonly startedAt: DateTime.Utc | null;
+  },
+  turnItems: ReadonlyArray<OrchestrationV2TurnItem>,
+): { readonly status: ShellActivityRunStatus | null; readonly startedAt: DateTime.Utc | null } {
+  const running = turnItems.find(
+    (item) => isUserShellCommandItem(item) && item.status === "running",
+  );
+  if (running === undefined) return activity;
+  return {
+    status: "running",
+    startedAt: activity.startedAt ?? running.startedAt ?? running.updatedAt,
+  };
+}
 
 function isActivityRunForShell(
   run: OrchestrationV2ThreadProjection["runs"][number],
@@ -3397,6 +3430,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       readonly deferredWork?: OrchestrationV2TurnItem["deferredWork"];
       /** Where the window read found the row, so later reads skip its key. Never sent. */
       readonly rowid?: number;
+      readonly userShellMessageId?: string;
+      readonly userShellDelivered?: boolean;
     };
     // A row the window read already found is fetched by rowid: its text key costs an index seek
     // per row, a disk read each on a cold page. A rowid that no longer holds the row falls back.
@@ -4594,6 +4629,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     const retainedWindowRows = Effect.fn("ProjectionStore.retainedWindowRows")(function* (
       threadId: ThreadId,
       window: ProjectionWindow,
+      // The thread's `hasShellCommands`. Without it the thread has no `! cmd` items, so its
+      // window skips their filter and branches, which read every item's payload.
+      shellCommands: boolean,
     ) {
       const deferWorkMode = normalizeDeferredWorkMode(window.deferWork);
       const deferWorkEnabled = deferWorkMode !== undefined;
@@ -4687,6 +4725,18 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                         AND run.run_id IN (SELECT value FROM json_each(${window.forkRunIdsJson ?? "[]"}))
                       )
                     )
+                    ${
+                      shellCommands
+                        ? sql`
+                    -- Mirrors isUndeliveredUserShellCommand: a person's command joins the
+                    -- conversation once its result reaches the agent.
+                    AND NOT (
+                      item.type = 'command_execution'
+                      AND json_extract(item.payload_json, '$.userShellMessageId') IS NOT NULL
+                      AND json_extract(item.payload_json, '$.userShellDelivered') IS NOT 1
+                    )`
+                        : sql``
+                    }
                     AND NOT (
                       item.type = 'run_interrupt_result'
                       AND EXISTS (
@@ -5312,6 +5362,50 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     ORDER BY ordinal DESC, turn_item_id DESC
                     LIMIT 1
                   ) AS latest
+                  ${
+                    shellCommands
+                      ? sql`
+                  UNION
+                  -- Commands not delivered yet are live state the composer shows, outside the
+                  -- timeline: waiting or running (these terms match the recovery index's
+                  -- predicate, so it serves this branch)...
+                  SELECT shell.rowid AS item_rowid, shell.ordinal, shell.turn_item_id
+                  FROM orchestration_v2_projection_turn_items AS shell
+                  WHERE shell.thread_id = ${threadId}
+                    AND ${window.anchorItemId ?? null} IS NULL
+                    AND ${window.requiredRunId ?? null} IS NULL
+                    AND ${window.rowLimit} > 0
+                    AND shell.type IN ('command_execution', 'dynamic_tool', 'subagent')
+                    AND shell.status IN ('pending', 'running', 'waiting')
+                    AND shell.type = 'command_execution'
+                    AND json_extract(shell.payload_json, '$.userShellMessageId') IS NOT NULL
+                    AND json_extract(shell.payload_json, '$.userShellDelivered') IS NOT 1
+                  UNION
+                  -- ...or finished in a run that has yet to start its turn, or whose turn waits
+                  -- for it (isLiveUserShellCommand), found through the (thread, run) index. One
+                  -- branch with an OR would scan the thread's items.
+                  SELECT shell.rowid AS item_rowid, shell.ordinal, shell.turn_item_id
+                  FROM orchestration_v2_projection_turn_items AS shell
+                  WHERE shell.thread_id = ${threadId}
+                    AND ${window.anchorItemId ?? null} IS NULL
+                    AND ${window.requiredRunId ?? null} IS NULL
+                    AND ${window.rowLimit} > 0
+                    AND shell.run_id IN (
+                      SELECT run_id FROM orchestration_v2_projection_runs
+                      WHERE thread_id = ${threadId} AND status IN ('queued', 'starting', 'running')
+                    )
+                    AND (
+                      shell.status IN ('completed', 'failed')
+                      OR shell.run_id IN (
+                        SELECT run_id FROM orchestration_v2_projection_runs
+                        WHERE thread_id = ${threadId} AND status IN ('queued', 'starting')
+                      )
+                    )
+                    AND shell.type = 'command_execution'
+                    AND json_extract(shell.payload_json, '$.userShellMessageId') IS NOT NULL
+                    AND json_extract(shell.payload_json, '$.userShellDelivered') IS NOT 1`
+                      : sql``
+                  }
                   ORDER BY ordinal ASC, turn_item_id ASC
                 )
               `;
@@ -5843,6 +5937,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           recentRunIds === null
             ? sql``
             : sql`INDEXED BY ${sql.literal(`orchestration_v2_projection_${index}`)}`;
+        const thread = yield* decodeThreadRow(threadRow);
 
         type WindowPayloadRow = PayloadRow & {
           readonly work_last_id?: string | null;
@@ -5854,7 +5949,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           (fields !== undefined && !fields.includes("turnItems")) ||
           promptRuns !== null
             ? undefined
-            : yield* retainedWindowRows(threadId, window);
+            : yield* retainedWindowRows(threadId, window, thread.hasShellCommands === true);
         const boundedTurnItemRows: ReadonlyArray<WindowPayloadRow> =
           (fields !== undefined && !fields.includes("turnItems")) ||
           // A command read loads its items once its runs are known.
@@ -6108,7 +6203,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 FROM latest_owner AS owner
               `;
 
-        const thread = yield* decodeThreadRow(threadRow);
         const pruneWindowMessages =
           window?.pruneOffWindowMessages === true &&
           (fields === undefined || fields.includes("messages"));
@@ -7429,10 +7523,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           sourceWindow !== undefined &&
           localUserTurns >= Math.max(window.userTurnLimit, THREAD_HISTORY_PAGE_POLICY.maxUserTurns)
         ) {
-          const inheritedWindowPlan = yield* retainedWindowRows(forkedFrom.threadId, {
-            ...sourceWindow,
-            rowLimit: sourceWindow.suppressLocal ? 0 : sourceWindow.rowLimit,
-          });
+          const inheritedWindowPlan = yield* retainedWindowRows(
+            forkedFrom.threadId,
+            {
+              ...sourceWindow,
+              rowLimit: sourceWindow.suppressLocal ? 0 : sourceWindow.rowLimit,
+            },
+            // A fork copies its source's flag, and inherits only items from before it forked.
+            projection.thread.hasShellCommands === true,
+          );
           const counted = yield* sql<{ readonly inherited_rows: number | null }>`
             ${inheritedWindowPlan.query}
             SELECT CASE
@@ -8479,7 +8578,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 SELECT 1 FROM orchestration_v2_projection_messages
                 WHERE thread_id = ${threadId} AND role = 'user'
                     AND (lower(trim(json_extract(payload_json, '$.text'), ${JAVASCRIPT_TRIM_WHITESPACE})) <> '/compact'
-                      OR json_array_length(payload_json, '$.attachments') > 0)
+                      OR json_array_length(payload_json, '$.attachments') > 0
+                      ${thread.hasShellCommands === true ? sql`OR json_extract(payload_json, '$.shellCommand') = 1` : sql``})
               ) AS present
             `;
             return {
@@ -10715,6 +10815,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readonly includePersistentOutput: boolean;
         readonly preloadedRunStatuses?: ReadonlyMap<string, OrchestrationV2Run["status"]>;
         readonly preloadedAttempts?: ReadonlyArray<TimelineIndexAttempt>;
+        /** The thread's `hasShellCommands`: only then can a command row be a person's `! cmd`. */
+        readonly userShellCommands?: boolean;
       },
     ) {
       if (rows.length === 0) return [] as Array<TimelineIndexItem>;
@@ -10725,7 +10827,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         if (
           row.type === "user_message" ||
           row.type === "assistant_message" ||
-          (row.type === "error" && row.status === "failed")
+          (row.type === "error" && row.status === "failed") ||
+          (options.userShellCommands === true && row.type === "command_execution")
         ) {
           metaRowIds.push(row.rowid);
         }
@@ -10740,6 +10843,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 readonly input_intent: NonNullable<TimelineIndexItem["inputIntent"]> | null;
                 readonly created_by: "user" | "agent" | "system" | null;
                 readonly message_id: string | null;
+                readonly user_shell_message_id: string | null;
+                readonly user_shell_delivered: number | null;
               }>,
             )
           : sql<{
@@ -10748,13 +10853,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               readonly input_intent: NonNullable<TimelineIndexItem["inputIntent"]> | null;
               readonly created_by: "user" | "agent" | "system" | null;
               readonly message_id: string | null;
+              readonly user_shell_message_id: string | null;
+              readonly user_shell_delivered: number | null;
             }>`
               SELECT
                 item.rowid AS rowid,
                 CASE WHEN item.type = 'error' AND item.status = 'failed' THEN item.parent_item_id END AS parent_item_id,
                 CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.inputIntent') END AS input_intent,
                 CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.createdBy') END AS created_by,
-                CASE WHEN item.type IN ('user_message', 'assistant_message') THEN json_extract(item.payload_json, '$.messageId') END AS message_id
+                CASE WHEN item.type IN ('user_message', 'assistant_message') THEN json_extract(item.payload_json, '$.messageId') END AS message_id,
+                CASE WHEN item.type = 'command_execution' THEN json_extract(item.payload_json, '$.userShellMessageId') END AS user_shell_message_id,
+                CASE WHEN item.type = 'command_execution' THEN json_extract(item.payload_json, '$.userShellDelivered') END AS user_shell_delivered
               FROM json_each(${encodeRowIdList(metaRowIds)}) AS wanted
               CROSS JOIN orchestration_v2_projection_turn_items AS item
                 ON item.rowid = wanted.value`,
@@ -10908,6 +11017,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ...(meta?.input_intent == null ? {} : { inputIntent: meta.input_intent }),
           ...(meta?.created_by == null ? {} : { createdBy: meta.created_by }),
           ...(meta?.message_id == null ? {} : { messageId: MessageId.make(meta.message_id) }),
+          ...(meta?.user_shell_message_id == null
+            ? {}
+            : {
+                userShellMessageId: meta.user_shell_message_id,
+                userShellDelivered: meta.user_shell_delivered === 1,
+              }),
         };
       });
     });
@@ -10962,6 +11077,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           includePersistentOutput: includeAttempts,
           preloadedRunStatuses: runStatuses,
           preloadedAttempts: attempts,
+          userShellCommands: records.thread.hasShellCommands === true,
         });
         const local: Array<TimelineIndexRow> = items.map((item) => ({
           sourceThreadId: threadId,
@@ -11001,6 +11117,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ),
             ...source.local.filter(
               (row) =>
+                !(
+                  source.records.thread.hasShellCommands === true &&
+                  isUndeliveredUserShellCommand(row.item)
+                ) &&
                 isInheritedVisible(row.item) &&
                 isTurnItemAtOrBeforeRun({
                   historyOrigin: source.records.thread.historyOrigin,
@@ -14156,7 +14276,23 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             turnItems: pendingTurnItemsByThreadId.get(thread.id) ?? [],
           }),
           handoffBlocked: row.handoff_blocked === 1,
-          ...shellActivity(row),
+          ...(() => {
+            const runActivity = shellActivity(row);
+            const activity =
+              thread.hasShellCommands === true
+                ? withUserShellActivity(
+                    {
+                      status: runActivity.activityRunStatus,
+                      startedAt: runActivity.activityRunStartedAt,
+                    },
+                    pendingTurnItemsByThreadId.get(thread.id) ?? [],
+                  )
+                : {
+                    status: runActivity.activityRunStatus,
+                    startedAt: runActivity.activityRunStartedAt,
+                  };
+            return { activityRunStatus: activity.status, activityRunStartedAt: activity.startedAt };
+          })(),
           ...threadErrorSummary(
             terminalFailureItem?.type === "error" ? terminalFailureItem.failure : null,
             row.last_error,

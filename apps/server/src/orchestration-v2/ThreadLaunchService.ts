@@ -108,6 +108,8 @@ export interface ThreadLaunchInitialMessage {
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: OrchestrationV2LinkedSender;
   readonly text: string;
+  /** Only a person's client launch sets it; the orchestrator refuses it from anyone else. */
+  readonly shellCommand?: boolean;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly context?:
     | import("@t3tools/contracts/composerContext").OrchestrationMessageContext
@@ -345,6 +347,9 @@ export class ThreadLaunchService extends Context.Service<
 >()("t3/orchestration-v2/ThreadLaunchService") {}
 
 const isThreadLaunchError = Schema.is(ThreadLaunchError);
+
+export const initialMessageCommandId = (launchCommandId: CommandId): CommandId =>
+  CommandId.make(`${launchCommandId}:initial-message`);
 
 function failureDetail(error: unknown): string {
   if (isThreadLaunchError(error)) {
@@ -1704,6 +1709,7 @@ const make = Effect.gen(function* () {
                   .message({ threadId: candidateThreadId, ordinal: 1 })
                   .pipe(Effect.mapError(mapError(input, "dispatch-message", candidateThreadId)))),
               text: input.initialMessage.text,
+              ...(input.initialMessage.shellCommand === true ? { shellCommand: true } : {}),
               ...(input.initialMessage.scheduledTaskId === undefined
                 ? {}
                 : { scheduledTaskId: input.initialMessage.scheduledTaskId }),
