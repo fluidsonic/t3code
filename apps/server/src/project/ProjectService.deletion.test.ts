@@ -192,6 +192,7 @@ it.effect("retries a partial project deletion without repeating child events or 
           [firstThreadId, "scheduled-tasks.cleanup"],
           [firstThreadId, "terminal.cleanup"],
           [firstThreadId, "thread-content.purge"],
+          [firstThreadId, "thread-state.cleanup"],
         ],
       );
 
@@ -214,7 +215,7 @@ it.effect("retries a partial project deletion without repeating child events or 
       assert.deepEqual(finalEvents[0], partialEvents[0]);
       assert.equal(finalEvents[2]?.command_id, commandId);
       const finalCleanup = yield* readCleanup;
-      assert.lengthOf(finalCleanup, 8);
+      assert.lengthOf(finalCleanup, 10);
       assert.deepEqual(
         finalCleanup.filter((effect) => effect.thread_id === firstThreadId),
         partialCleanup,
@@ -247,6 +248,12 @@ it.effect("retries a partial project deletion without repeating child events or 
               thread_id: threadId,
               command_id: expectedCommandId,
               effect_type: "thread-content.purge",
+            },
+            {
+              effect_id: `effect:${expectedCommandId}:thread-state.cleanup`,
+              thread_id: threadId,
+              command_id: expectedCommandId,
+              effect_type: "thread-state.cleanup",
             },
           ],
         );

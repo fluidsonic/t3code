@@ -21,6 +21,10 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpProtocol from "effect-acp/protocol";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
+  THREAD_STATE_DIR_ENV,
+  withThreadStateDirectory,
+} from "@t3tools/provider-core/server/mcpSession";
+import {
   trackAgentProcess,
   AgentScope,
   AgentScopeThreadId,
@@ -503,16 +507,20 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       ),
     );
 
+  const spawnEnv =
+    options.spawn.env === undefined
+      ? undefined
+      : withThreadStateDirectory(options.spawn.env, options.spawn.env[THREAD_STATE_DIR_ENV]);
   const spawnCommand =
     options.spawn.shell === false
       ? { command: options.spawn.command, args: options.spawn.args, shell: false }
       : yield* resolveSpawnCommand(options.spawn.command, options.spawn.args, {
-          ...(options.spawn.env ? { env: options.spawn.env } : {}),
+          ...(spawnEnv ? { env: spawnEnv } : {}),
           extendEnv: spawnExtendsEnv(options.spawn),
         });
   const commandLookupEnv = spawnExtendsEnv(options.spawn)
-    ? { ...process.env, ...options.spawn.env }
-    : (options.spawn.env ?? {});
+    ? { ...process.env, ...spawnEnv }
+    : (spawnEnv ?? {});
   const agentScope = yield* AgentScope;
   const scopedLaunch = yield* agentScope.wrap({
     command: spawnCommand.command,
@@ -531,7 +539,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     .spawn(
       ChildProcess.make(scopedSpawnCommand.command, scopedSpawnCommand.args, {
         ...(options.spawn.cwd ? { cwd: options.spawn.cwd } : {}),
-        ...(options.spawn.env ? { env: options.spawn.env } : {}),
+        ...(spawnEnv ? { env: spawnEnv } : {}),
         extendEnv: spawnExtendsEnv(options.spawn),
         shell: scopedSpawnCommand.shell,
         // Without it, closing the runtime waits forever on an agent that ignores SIGTERM.
