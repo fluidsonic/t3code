@@ -55,6 +55,7 @@ export function buildCodexAdditionalContext(
       (captain
         ? []
         : t3CodeOrchestrationSections(availability.nativeSubagents, {
+            browserTools: availability.browser,
             themeRouting: true,
             widgetRouting: availability.homeWidgets === true,
           })
