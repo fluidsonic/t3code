@@ -298,7 +298,8 @@ export function partitionThreadList<T extends PartitionableThread>(
   };
 }
 
-function routeThreadOnly<T extends Pick<EnvironmentThreadShell, "environmentId" | "id">>(
+/** What a collapsed section still lists: the open thread, when it is there. */
+export function routeThreadOnly<T extends Pick<EnvironmentThreadShell, "environmentId" | "id">>(
   threads: readonly T[],
   routeThreadKey: string | null,
 ): readonly T[] {

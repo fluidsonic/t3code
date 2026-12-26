@@ -137,6 +137,40 @@ describe("buildThreadListItems", () => {
     ]);
   });
 
+  it("collapses Input needed and Idle to the open thread and keeps a lone Idle header", () => {
+    const idle = ["idle-1", "idle-2"].map((id) => ({
+      ...pinned!,
+      id: ThreadId.make(id),
+      pinnedAt: null,
+    }));
+    const rowsOf = (threads: ReadonlyArray<typeof active>, idleShelfExpanded: boolean) => {
+      const expansion = { inputShelfExpanded: false, idleShelfExpanded };
+      const layout = buildThreadListItems({
+        threads: threads.map((thread) => thread!),
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+        selectedThreadKey: `${idle[1]!.environmentId}:${idle[1]!.id}`,
+        ...expansion,
+      });
+      return buildThreadListRowItems({ ...layout, pendingTasks: [], ...expansion }).map((row) =>
+        row.type === "list-thread"
+          ? row.item.thread.id
+          : row.type === "list-section-header"
+            ? `${row.key}:${row.count}:${row.expanded}`
+            : row.key,
+      );
+    };
+
+    expect(rowsOf([active, ...idle], false)).toEqual([
+      "list-input-header:1:false",
+      "list-active-header:2:false",
+      idle[1]!.id,
+    ]);
+    expect(rowsOf(idle, false)).toEqual(["list-active-header:2:false", idle[1]!.id]);
+    expect(rowsOf(idle, true)).toHaveLength(2);
+  });
+
   it("lays out collapsible group headings and shares snooze wake labels", () => {
     const groupA = { id: "group-a", name: "Alpha" };
     const icon = { kind: "lucide", name: "bug", color: "red" } as const;

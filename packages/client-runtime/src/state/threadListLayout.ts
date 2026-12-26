@@ -37,6 +37,7 @@ import {
   filterVisibleThreadListThreads,
   partitionThreadList,
   resolveThreadListSection,
+  routeThreadOnly,
   searchThreadList,
   type ThreadListMessageMatches,
   type ThreadListSection,
@@ -818,7 +819,7 @@ export interface ThreadListLayout {
   /** Where Input needed ends; collapsed groups list fewer rows than `inputCount`. */
   readonly inputEndIndex?: number;
   readonly inputCount?: number;
-  /** Where the Idle header sits: after Pinned or Input needed rows, outside project folders. */
+  /** Where the Idle header sits: after Pinned or Input needed rows or when collapsed, outside project folders. */
   readonly idleHeaderIndex?: number | null;
   readonly idleCount?: number;
   readonly workingCount: number;
@@ -871,6 +872,8 @@ export interface ThreadListSectionHeaderListItem {
   readonly key: "list-input-header" | "list-active-header";
   readonly section: "input" | "active";
   readonly count: number;
+  readonly expanded: boolean;
+  readonly disabled: boolean;
 }
 
 export interface ThreadListWorkingShelfListItem {
@@ -1056,7 +1059,9 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
       return (
         previous.type === "list-section-header" &&
         previous.section === item.section &&
-        previous.count === item.count
+        previous.count === item.count &&
+        previous.expanded === item.expanded &&
+        previous.disabled === item.disabled
       );
     case "list-working-shelf":
       return (
@@ -1139,9 +1144,11 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   readonly pendingTasks: ReadonlyArray<P>;
   readonly projectFolders?: ThreadListLayout["projectFolders"];
   readonly inputCount?: number;
+  readonly inputShelfExpanded?: boolean;
   readonly inputHeaderIndex?: number | null;
   readonly inputEndIndex?: number;
   readonly idleCount?: number;
+  readonly idleShelfExpanded?: boolean;
   readonly idleHeaderIndex?: number | null;
   readonly workingCount?: number;
   readonly workingShelfExpanded?: boolean;
@@ -1237,20 +1244,25 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   const header = (
     section: ThreadListSectionHeaderListItem["section"],
     count: number,
+    expanded: boolean,
   ): ThreadListSectionHeaderListItem => ({
     type: "list-section-header",
     key: section === "input" ? "list-input-header" : "list-active-header",
     section,
     count,
+    expanded,
+    disabled: shelfDisabled,
   });
   const result: ThreadListRowItem<P>[] = [...pendingItems];
   const headedStart = inputStart ?? idleStart;
   if (headedStart !== null) result.push(...section(0, headedStart, ["pinned"]));
   if (inputStart !== null) {
-    result.push(header("input", inputCount));
+    result.push(header("input", inputCount, input.inputShelfExpanded !== false));
     result.push(...section(inputStart, inputEnd, ["input"]));
   }
-  if (idleStart !== null) result.push(header("active", idleCount));
+  if (idleStart !== null) {
+    result.push(header("active", idleCount, input.idleShelfExpanded !== false));
+  }
   const rest = idleStart ?? inputEnd;
   // Folders list only the Idle section, whose rows have no headings.
   if (folders != null) {
@@ -1329,6 +1341,9 @@ export function buildThreadListItems(input: {
   readonly environmentLabelById?: ReadonlyMap<EnvironmentId, string>;
   readonly settledLimit?: number;
   readonly now: string;
+  readonly inputShelfExpanded?: boolean;
+  /** Ignored with project folders, which collapse on their own. */
+  readonly idleShelfExpanded?: boolean;
   readonly workingShelfEnabled?: boolean;
   readonly workingShelfExpanded?: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
@@ -1490,8 +1505,17 @@ export function buildThreadListItems(input: {
   };
   push("pinned", orderedPinned, { variant: "card", snoozed: false, pinned: true });
   const inputHeaderIndex = partition.inputThreads.length > 0 ? items.length : null;
-  push("input", partition.inputThreads, { variant: "card", snoozed: false, pinned: false });
+  const inputExpanded = input.inputShelfExpanded !== false;
+  push(
+    "input",
+    inputExpanded
+      ? partition.inputThreads
+      : routeThreadOnly(partition.inputThreads, selectedThreadKey),
+    { variant: "card", snoozed: false, pinned: false },
+    inputExpanded ? partition.inputThreads : null,
+  );
   const inputEndIndex = items.length;
+  const idleExpanded = input.idleShelfExpanded !== false;
   let folders: ThreadListProjectFolder[] | null = null;
   if (projectFolders !== null) {
     const built = buildProjectFolderSections({
@@ -1503,13 +1527,19 @@ export function buildThreadListItems(input: {
     folders = built.folders;
     push("active", built.visibleThreads, { variant: "folder", snoozed: false, pinned: false });
   } else {
-    push("active", orderedActive, { variant: "card", snoozed: false, pinned: false });
+    push(
+      "active",
+      idleExpanded ? orderedActive : routeThreadOnly(orderedActive, selectedThreadKey),
+      { variant: "card", snoozed: false, pinned: false },
+      idleExpanded ? orderedActive : null,
+    );
   }
   // Collapsed groups can leave Pinned or Input needed without rows, so count threads.
+  // A collapsed Idle always has its header, or nothing could expand it again.
   const idleHeaderIndex =
     projectFolders === null &&
     orderedActive.length > 0 &&
-    orderedPinned.length + partition.inputThreads.length > 0
+    (!idleExpanded || orderedPinned.length + partition.inputThreads.length > 0)
       ? inputEndIndex
       : null;
   const workingShelfHeaderIndex = shelves.workingCount > 0 ? items.length : null;
