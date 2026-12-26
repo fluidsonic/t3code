@@ -325,6 +325,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     setSettledVisibleCount((count) => count + THREAD_LIST_SETTLED_PAGE_COUNT);
   const {
     loaded: shelfPreferencesLoaded,
+    inputShelfExpanded,
+    idleShelfExpanded,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,
@@ -333,6 +335,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
+    toggleInputShelf,
+    toggleIdleShelf,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
@@ -416,6 +420,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     now,
     pendingOrder,
     shelfPreferencesLoaded,
+    inputShelfExpanded,
+    idleShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
@@ -762,7 +768,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           pane: "sidebar",
         });
       case "list-section-header":
-        return <ThreadListSectionHeader count={item.count} section={item.section} pane="sidebar" />;
+        return (
+          <ThreadListSectionHeader
+            count={item.count}
+            disabled={item.disabled}
+            expanded={item.expanded}
+            onToggle={item.section === "input" ? toggleInputShelf : toggleIdleShelf}
+            pane="sidebar"
+            section={item.section}
+          />
+        );
       case "list-working-shelf":
         return (
           <ThreadListWorkingShelfHeader

@@ -255,6 +255,8 @@ type Rows = {
   sectionHeader: {
     readonly section: "input" | "active";
     readonly count: number;
+    readonly expanded: boolean;
+    readonly onToggle: () => void;
     readonly sidebarPane: boolean;
   };
   shelf: {
@@ -276,6 +278,8 @@ type Rows = {
 const LIST_END_GAP = 16;
 
 const SHELF_PREFERENCE = {
+  input: "threadListInputShelfExpanded",
+  active: "threadListIdleShelfExpanded",
   working: "threadListWorkingShelfExpanded",
   snoozed: "threadListSnoozedShelfExpanded",
   settled: "threadListSettledShelfExpanded",
@@ -308,6 +312,8 @@ const chatRenderers: ListRenderers<Rows> = {
     <ShelfHeader
       kind={item.data.section}
       count={item.data.count}
+      expanded={item.data.expanded}
+      onToggle={item.data.onToggle}
       sidebarPane={item.data.sidebarPane}
     />
   ),
@@ -454,6 +460,7 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
   sectionHeader: (left, right) =>
     left.data.section === right.data.section &&
     left.data.count === right.data.count &&
+    left.data.expanded === right.data.expanded &&
     left.data.sidebarPane === right.data.sidebarPane,
   shelf: (left, right) =>
     left.data.count === right.data.count &&
@@ -975,6 +982,8 @@ function ChatsContent() {
     [threads, pinReorderEnvironmentIds, pendingOrder, layoutTime],
   );
   const {
+    threadListInputShelfExpanded: inputShelfExpanded,
+    threadListIdleShelfExpanded: idleShelfExpanded,
     threadListWorkingShelfExpanded: workingShelfExpanded,
     threadListSnoozedShelfExpanded: snoozedShelfExpanded,
     threadListSettledShelfExpanded: settledShelfExpanded,
@@ -1031,6 +1040,8 @@ function ChatsContent() {
           : { environmentLabelById: searchEnvironmentLabelById }),
         settledLimit: settledVisibleCount,
         now: layoutTime,
+        inputShelfExpanded,
+        idleShelfExpanded,
         workingShelfEnabled,
         workingShelfExpanded,
         projectFolders,
@@ -1054,6 +1065,8 @@ function ChatsContent() {
       selectedThreadKey,
       settledVisibleCount,
       layoutTime,
+      inputShelfExpanded,
+      idleShelfExpanded,
       workingShelfEnabled,
       workingShelfExpanded,
       projectFolders,
@@ -1089,6 +1102,8 @@ function ChatsContent() {
       buildThreadListRowItems({
         ...layout,
         pendingTasks,
+        inputShelfExpanded,
+        idleShelfExpanded,
         workingShelfExpanded,
         snoozedShelfExpanded,
         settledShelfExpanded,
@@ -1099,6 +1114,8 @@ function ChatsContent() {
     [
       layout,
       pendingTasks,
+      inputShelfExpanded,
+      idleShelfExpanded,
       workingShelfExpanded,
       snoozedShelfExpanded,
       settledShelfExpanded,
@@ -1352,7 +1369,7 @@ function ChatsContent() {
       syncingEnvironmentIds,
     ],
   );
-  const toggleShelf = useCallback((kind: ShelfKind) => {
+  const toggleShelf = useCallback((kind: keyof typeof SHELF_PREFERENCE) => {
     const key = SHELF_PREFERENCE[kind];
     void savePreferences({ [key]: !readPreferences()[key] });
   }, []);
@@ -1610,7 +1627,13 @@ function ChatsContent() {
         listRows.push({
           type: "sectionHeader",
           key: entry.key,
-          data: { section: entry.section, count: entry.count, sidebarPane: inSidebar },
+          data: {
+            section: entry.section,
+            count: entry.count,
+            expanded: entry.expanded,
+            onToggle: () => toggleShelf(entry.section),
+            sidebarPane: inSidebar,
+          },
         });
       } else {
         const kind: ShelfKind =

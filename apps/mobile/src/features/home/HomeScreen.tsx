@@ -490,6 +490,8 @@ export function HomeScreen(props: HomeScreenProps) {
     setSettledVisibleCount((count) => count + THREAD_LIST_SETTLED_PAGE_COUNT);
   const {
     loaded: shelfPreferencesLoaded,
+    inputShelfExpanded,
+    idleShelfExpanded,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,
@@ -498,6 +500,8 @@ export function HomeScreen(props: HomeScreenProps) {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
+    toggleInputShelf,
+    toggleIdleShelf,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
@@ -579,6 +583,8 @@ export function HomeScreen(props: HomeScreenProps) {
     now,
     pendingOrder,
     shelfPreferencesLoaded,
+    inputShelfExpanded,
+    idleShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
@@ -800,7 +806,16 @@ export function HomeScreen(props: HomeScreenProps) {
       });
     }
     if (item.type === "list-section-header") {
-      return <ThreadListSectionHeader count={item.count} section={item.section} />;
+      return (
+        <ThreadListSectionHeader
+          count={item.count}
+          disabled={item.disabled}
+          expanded={item.expanded}
+          onToggle={item.section === "input" ? toggleInputShelf : toggleIdleShelf}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          section={item.section}
+        />
+      );
     }
     if (item.type === "list-working-shelf") {
       return (
