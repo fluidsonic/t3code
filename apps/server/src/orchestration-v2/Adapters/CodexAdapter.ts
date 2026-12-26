@@ -907,17 +907,28 @@ function codexRuntimeModeTurnDefaults(runtimeMode: RuntimeMode): {
 
 const codexTurnPermissions = Effect.fnUntraced(function* (
   runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+  configured?: CodexSchema.V2SandboxWorkspaceWrite,
+  gitDirectories?: ReadonlyArray<string>,
 ) {
   const runtimeModeDefaults = codexRuntimeModeTurnDefaults(runtimePolicy.runtimeMode);
   const approvalPolicy =
     runtimePolicy.approvalPolicy === undefined
       ? runtimeModeDefaults.approvalPolicy
       : yield* decodeTurnApprovalPolicy(runtimePolicy.approvalPolicy);
+  // A turn's sandbox policy replaces the thread's, so restate the configured settings.
   const baseSandboxPolicy =
-    runtimePolicy.sandboxPolicy === undefined
-      ? runtimeModeDefaults.sandboxPolicy
-      : yield* decodeTurnSandboxPolicy(runtimePolicy.sandboxPolicy);
-  const extraRoots = runtimePolicy.workspace?.extraRoots ?? [];
+    runtimePolicy.sandboxPolicy !== undefined
+      ? yield* decodeTurnSandboxPolicy(runtimePolicy.sandboxPolicy)
+      : runtimeModeDefaults.sandboxPolicy.type === "workspaceWrite" && configured !== undefined
+        ? {
+            type: "workspaceWrite" as const,
+            writableRoots: configured.writable_roots ?? [],
+            networkAccess: configured.network_access ?? false,
+            excludeTmpdirEnvVar: configured.exclude_tmpdir_env_var ?? false,
+            excludeSlashTmp: configured.exclude_slash_tmp ?? false,
+          }
+        : runtimeModeDefaults.sandboxPolicy;
+  const extraRoots = [...(runtimePolicy.workspace?.extraRoots ?? []), ...(gitDirectories ?? [])];
   const sandboxPolicy =
     baseSandboxPolicy?.type === "workspaceWrite" && extraRoots.length > 0
       ? {
@@ -1001,6 +1012,27 @@ function codexTurnTrigger(
   return undefined;
 }
 
+/**
+ * Where Git writes for a linked worktree: its own Git dir and the repository's shared one, both
+ * outside the checkout, in each spelling. Empty when `.git` is a directory or absent.
+ */
+export const linkedWorktreeGitDirectories = Effect.fn("CodexAdapter.linkedWorktreeGitDirectories")(
+  function* (fileSystem: FileSystem.FileSystem, path: Path.Path, folder: string) {
+    const read = (file: string) =>
+      fileSystem.readFileString(file).pipe(Effect.orElseSucceed(() => ""));
+    const pointer = (yield* read(path.join(folder, ".git"))).trim();
+    if (!pointer.startsWith("gitdir:")) return [];
+    const gitDir = path.resolve(folder, pointer.slice("gitdir:".length).trim());
+    const common = (yield* read(path.join(gitDir, "commondir"))).trim();
+    const directories = common === "" ? [gitDir] : [gitDir, path.resolve(gitDir, common)];
+    // Sandboxes check the real path; Git records whichever spelling created the worktree.
+    const realPaths = yield* Effect.forEach(directories, (directory) =>
+      fileSystem.realPath(directory).pipe(Effect.orElseSucceed(() => directory)),
+    );
+    return [...new Set([...directories, ...realPaths])];
+  },
+);
+
 export const buildCodexTurnStartParams = Effect.fn("CodexAdapter.buildCodexTurnStartParams")(
   function* (input: {
     readonly nativeThreadId: string;
@@ -1019,9 +1051,15 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapter.buildCodexTurnS
     readonly cyberAccess?: { readonly defaultProgram: string | undefined } | undefined;
     /** The user's `model_reasoning_summary` from the Codex config, when set. */
     readonly configuredReasoningSummary?: CodexSchema.V2ReasoningSummary;
+    /** The user's `[sandbox_workspace_write]` from the Codex config, when Codex applies it. */
+    readonly configuredWorkspaceWrite?: CodexSchema.V2SandboxWorkspaceWrite;
+    /** Git directories outside the thread's folders, which a worktree commit writes to. */
+    readonly gitDirectories?: ReadonlyArray<string>;
   }) {
     const { approvalPolicy, approvalsReviewer, sandboxPolicy } = yield* codexTurnPermissions(
       input.runtimePolicy,
+      input.configuredWorkspaceWrite,
+      input.gitDirectories,
     );
     const selectedEffort = codexReasoningEffort(input.models ?? [], input.modelSelection);
     const effort =
@@ -2623,6 +2661,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
 ) {
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const path = yield* Path.Path;
   // The elicitation handler shows T3 Code's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const gatewaySignInRequired = (threadId: ThreadId, server: string) =>
@@ -9497,8 +9536,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               .request("config/read", { cwd: turnInput.runtimePolicy.cwd, includeLayers: false })
               .pipe(
                 Effect.map((response) => response.config),
-                Effect.catch(() =>
-                  Effect.logDebug("Codex config read failed.").pipe(Effect.as(undefined)),
+                Effect.catch((cause) =>
+                  Effect.logWarning("orchestration-v2.codex-config-read-failed", { cause }).pipe(
+                    Effect.as(undefined),
+                  ),
                 ),
                 withAppServerDeadline("config/read"),
               );
@@ -9534,6 +9575,35 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 }),
               }).pipe(withAppServerDeadline("thread/resume"));
             }
+            const workspaceWrite = config?.sandbox_workspace_write ?? undefined;
+            // A selected or managed permission profile makes Codex ignore the legacy table.
+            const configuredWorkspaceWrite =
+              workspaceWrite === undefined ||
+              config?.default_permissions != null ||
+              turnInput.runtimePolicy.sandboxPolicy !== undefined ||
+              codexRuntimeModeTurnDefaults(turnInput.runtimePolicy.runtimeMode).sandboxPolicy
+                .type !== "workspaceWrite"
+                ? undefined
+                : yield* client.request("configRequirements/read", undefined).pipe(
+                    Effect.timeout("5 seconds"),
+                    Effect.map(({ requirements }) =>
+                      requirements?.allowedPermissionProfiles == null ? workspaceWrite : undefined,
+                    ),
+                    Effect.catch((cause) =>
+                      Effect.logWarning("orchestration-v2.codex-config-requirements-read-failed", {
+                        cause,
+                      }).pipe(Effect.as(undefined)),
+                    ),
+                  );
+            const gitFolders = [
+              ...(turnInput.runtimePolicy.cwd === null ? [] : [turnInput.runtimePolicy.cwd]),
+              ...(turnInput.runtimePolicy.workspace?.folders ?? [])
+                .filter((folder) => folder.isGitRepository)
+                .map((folder) => folder.path),
+            ];
+            const gitDirectories = (yield* Effect.forEach(gitFolders, (folder) =>
+              linkedWorktreeGitDirectories(fileSystem, path, folder),
+            )).flat();
             const turnStartParams = yield* buildCodexTurnStartParams({
               cyberAccess: codexCyberAccess(models, turnInput.modelSelection.model),
               models,
@@ -9552,6 +9622,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               subscriptionSharing: adapterOptions.resolveRuntime !== undefined,
               ...(turnInput.appContext === undefined ? {} : { appContext: turnInput.appContext }),
               ...(configuredReasoningSummary === undefined ? {} : { configuredReasoningSummary }),
+              ...(configuredWorkspaceWrite === undefined ? {} : { configuredWorkspaceWrite }),
+              ...(gitDirectories.length === 0 ? {} : { gitDirectories }),
             });
             const pendingTurn = { turnInput, hasPrompt: codexInput.length > 0, startSent: false };
             yield* Ref.update(pendingRootTurns, (current) => {
