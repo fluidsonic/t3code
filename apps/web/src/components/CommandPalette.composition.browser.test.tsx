@@ -70,6 +70,15 @@ vi.mock("./ProjectFavicon", async (original) => ({
   ...(await original<typeof import("./ProjectFavicon")>()),
   ProjectFavicon: () => null,
 }));
+vi.mock("../lib/archivedThreadsState", async (original) => ({
+  ...(await original<typeof import("../lib/archivedThreadsState")>()),
+  useArchivedThreadSnapshots: () => ({
+    snapshots: [],
+    error: null,
+    isLoading: false,
+    refresh: () => undefined,
+  }),
+}));
 vi.mock("../hooks/useTheme", () => ({
   useRenderedAppearance: () => "light",
   useTheme: () => ({ theme: "t3-chat", resolvedTheme: "light", appearanceMode: "light" }),
