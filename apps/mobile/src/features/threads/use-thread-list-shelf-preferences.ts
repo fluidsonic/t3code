@@ -11,6 +11,10 @@ export function useThreadListShelfPreferences() {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const loaded = AsyncResult.isSuccess(preferencesResult);
+  const inputShelfExpanded =
+    !loaded || preferencesResult.value.threadListInputShelfExpanded !== false;
+  const idleShelfExpanded =
+    !loaded || preferencesResult.value.threadListIdleShelfExpanded !== false;
   const snoozedShelfExpanded =
     loaded && preferencesResult.value.threadListSnoozedShelfExpanded === true;
   const settledShelfExpanded =
@@ -30,6 +34,22 @@ export function useThreadListShelfPreferences() {
   const toggledGroupKeys = useMemo(() => new Set(toggledGroups ?? []), [toggledGroups]);
 
   // Transforms read optimistic state so same-frame presses toggle twice.
+  const toggleInputShelf = () => {
+    if (!loaded) return;
+    void savePreferences({
+      transform: (current) => ({
+        threadListInputShelfExpanded: current.threadListInputShelfExpanded === false,
+      }),
+    });
+  };
+  const toggleIdleShelf = () => {
+    if (!loaded) return;
+    void savePreferences({
+      transform: (current) => ({
+        threadListIdleShelfExpanded: current.threadListIdleShelfExpanded === false,
+      }),
+    });
+  };
   const toggleSnoozedShelf = () => {
     if (!loaded) return;
     void savePreferences({
@@ -80,6 +100,8 @@ export function useThreadListShelfPreferences() {
 
   return {
     loaded,
+    inputShelfExpanded,
+    idleShelfExpanded,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,
@@ -88,6 +110,8 @@ export function useThreadListShelfPreferences() {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
+    toggleInputShelf,
+    toggleIdleShelf,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
