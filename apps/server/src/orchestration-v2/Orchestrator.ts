@@ -1322,6 +1322,23 @@ function nextQueuedRun(
   );
 }
 
+/** Whether an agent's message came from the agent thread, here or on a linked environment, that sends this one. */
+function sentBySameAgent(
+  message: Pick<
+    OrchestrationV2ConversationMessage,
+    "createdBy" | "senderThreadId" | "linkedSender"
+  >,
+  sender: Pick<OrchestrationV2ConversationMessage, "senderThreadId" | "linkedSender">,
+): boolean {
+  if (message.createdBy !== "agent") return false;
+  if (sender.senderThreadId !== undefined) return message.senderThreadId === sender.senderThreadId;
+  return (
+    sender.linkedSender !== undefined &&
+    message.linkedSender?.environmentId === sender.linkedSender.environmentId &&
+    message.linkedSender.threadId === sender.linkedSender.threadId
+  );
+}
+
 // Delegated completions, monitor notifications and queued messages that name no model never choose a
 // model, so a queued one runs on the thread's current pick rather than the one frozen at queue time.
 function followsCurrentConversation(
@@ -4360,6 +4377,51 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ],
       [effect],
     );
+  });
+
+  // An agent sending again has decided about its own held messages, so they go first, in send
+  // order. Holds on other senders' messages stay, and so does a Stop that reached the active run.
+  const releaseSenderHolds = Effect.fn("Orchestrator.releaseSenderHolds")(function* (
+    command: Extract<OrchestrationV2ServerCommand, { readonly type: "message.dispatch" }>,
+  ) {
+    if (
+      command.createdBy !== "agent" ||
+      (command.senderThreadId === undefined && command.linkedSender === undefined)
+    )
+      return false;
+    const held = yield* projectionStore.getHeldQueuedRuns(command.threadId);
+    if (held.length === 0) return false;
+    const projection = yield* projectionStore.getThreadRecords(
+      command.threadId,
+      ["runs", "messages"],
+      { messageIds: held.map((run) => run.userMessageId) },
+    );
+    const activeRun = projection.runs.find(isActiveRun);
+    if (
+      worktreeSetupPending(projection) ||
+      (activeRun !== undefined &&
+        (yield* projectionStore.hasRunInterruptRequest(command.threadId, activeRun.id)))
+    )
+      return false;
+    const own = new Set(
+      projection.messages
+        .filter((message) => sentBySameAgent(message, command))
+        .map((message) => message.id),
+    );
+    const released = held.filter((run) => own.has(run.userMessageId));
+    if (released.length === 0) return false;
+    const now = yield* DateTime.now;
+    yield* writeSystemEvents(
+      released.map((run) => ({
+        type: "run.updated" as const,
+        threadId: command.threadId,
+        runId: run.id,
+        providerInstanceId: run.providerInstanceId,
+        occurredAt: now,
+        payload: { ...run, queueHeld: false },
+      })),
+    );
+    return true;
   });
 
   // A steer still pending after its run ended was never read: the provider marks one it read
@@ -8295,7 +8357,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         input.command.threadId,
         turnStartedModes(input.projection.attempts, targetRun),
       );
-      // An agent's steer never reaches a live question the turn waits on; queued promotions still steer.
+      // An agent's explicit steer never reaches a live question the turn waits on (its automatic
+      // sends queue in dispatchMessage); queued promotions still steer.
       if (input.command.type === "message.dispatch" && input.creationSource === "mcp") {
         const requestIds = liveQuestionRequestIds({
           runtimeRequests: input.projection.runtimeRequests,
@@ -9455,6 +9518,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ) {
           dispatchMode = { type: "queue_after_active" };
         }
+      }
+    }
+    // A steer never reaches a live question the turn waits on, so an agent's automatic send
+    // waits behind it. An explicit steer is refused when it gets there.
+    if (
+      command.deliveryIntent === "auto" &&
+      command.creationSource === "mcp" &&
+      dispatchMode.type === "steer_active"
+    ) {
+      const targetRunId = dispatchMode.targetRunId;
+      const target = projection.runs.find((run) => run.id === targetRunId);
+      if (
+        target !== undefined &&
+        liveQuestionRequestIds({
+          runtimeRequests: projection.runtimeRequests,
+          providerTurns: projection.providerTurns.filter(
+            (turn) => turn.runAttemptId === target.activeAttemptId,
+          ),
+        }).length > 0
+      ) {
+        dispatchMode = { type: "queue_after_active" };
       }
     }
     // An explicit restart that Stop reached has only its start left, so it
@@ -22122,6 +22206,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* mapDispatchError(command)(
         requeueUnreadSteers(command.threadId).pipe(
           Effect.andThen(startNextQueuedRun(command.threadId, { latestRunEnded: true })),
+        ),
+      );
+    }
+    // Released after the run-end holds above, and started first, so the send queues behind them.
+    if (
+      command.type === "message.dispatch" &&
+      command.restartContinuationOfRunId === undefined &&
+      command.steerFollowUpOfRunId === undefined &&
+      (command.deliveryIntent === "auto" ||
+        (command.deliveryIntent === undefined &&
+          (command.dispatchMode.type === "start_immediately" ||
+            command.dispatchMode.type === "queue_after_active")))
+    ) {
+      yield* mapDispatchError(command)(
+        releaseSenderHolds(command).pipe(
+          Effect.flatMap((released) =>
+            released ? startNextQueuedRun(command.threadId) : Effect.void,
+          ),
         ),
       );
     }
