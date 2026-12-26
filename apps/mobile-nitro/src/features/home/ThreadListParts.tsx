@@ -42,6 +42,8 @@ import {
 import { chooseCustomSnooze } from "./threadListActions.ts";
 
 const SHELF_LABELS = {
+  input: msg({ context: "sidebar section" })`Input needed`,
+  active: msg({ context: "sidebar section" })`Idle`,
   working: msg({ context: "thread list section" })`Working`,
   snoozed: msg({ context: "thread list section" })`Snoozed`,
   settled: msg({ context: "thread list section" })`Settled`,
@@ -49,61 +51,77 @@ const SHELF_LABELS = {
 
 // apps/mobile's sidebar pane: an 8 pt list gutter plus 0.75 rem (10.5 pt) of row padding.
 const SIDEBAR_EDGE_INSET = 18.5;
-export const SHELF_MIN_HEIGHT = 32;
+export const SHELF_MIN_HEIGHT = 36;
+// Layout rounds to whole points, so a hairline at the bottom would vanish.
+const BAND_LINE_LAYOUT = { position: "absolute", left: 0, right: 0, height: 1 } as const;
+const BAND_TOP_LINE_LAYOUT = { ...BAND_LINE_LAYOUT, top: 0 } as const;
+const BAND_BOTTOM_LINE_LAYOUT = { ...BAND_LINE_LAYOUT, bottom: 0 } as const;
+const INPUT_COUNT_BACKGROUND = "#ea580c";
 
-export function ShelfHeader(
-  props: {
-    readonly count: number;
-    readonly sidebarPane?: boolean;
-  } & (
-    | { readonly kind: "input" | "active" }
-    | {
-        readonly kind: keyof typeof SHELF_LABELS;
-        readonly expanded: boolean;
-        readonly onToggle: () => void;
-      }
-  ),
-) {
+/** apps/mobile's ThreadListShelfHeader: a label, the shelf's count, and a disclosure chevron. */
+export function ShelfHeader(props: {
+  readonly kind: keyof typeof SHELF_LABELS;
+  readonly count: number;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+  /** On the split view's drawer surface, where apps/mobile uses the drawer's own roles. */
+  readonly sidebarPane?: boolean;
+}) {
   const theme = useTheme();
   const m = useMessages();
-  const color = props.sidebarPane === true ? theme.drawerForegroundMuted : theme.muted;
-  const layout = {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    minHeight: SHELF_MIN_HEIGHT,
-    paddingLeft: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
-    paddingRight: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
-  } as const;
-  const label = (
-    <>
-      <Text
-        fontSize={13}
-        fontWeight="medium"
-        color={color}
-        numberOfLines={1}
-        iosRenderer="core-text"
-        layout={{ flex: 1 }}
-      >
-        {m(
-          props.kind === "input"
-            ? msg({ context: "sidebar section" })`Input needed`
-            : props.kind === "active"
-              ? msg({ context: "sidebar section" })`Idle`
-              : SHELF_LABELS[props.kind],
-        )}
-      </Text>
-      <Text fontSize={13} color={color}>
-        {String(props.count)}
-      </Text>
-    </>
-  );
-  if (!("onToggle" in props)) return <View layout={layout}>{label}</View>;
+  const sidebarPane = props.sidebarPane === true;
+  const color = sidebarPane ? theme.drawerForeground : theme.foreground;
+  const mutedColor = themeColorWithAlpha(color, 0.7);
+  const line = { background: themeColorWithAlpha(color, 0.1) };
   return (
-    <Pressable onPress={props.onToggle} layout={layout}>
-      {label}
-      <Icon name={props.expanded ? "chevron.down" : "chevron.right"} size={12} color={color} />
-    </Pressable>
+    <View>
+      <Pressable
+        onPress={props.onToggle}
+        style={{ background: themeColorWithAlpha(color, 0.09) }}
+        layout={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          minHeight: SHELF_MIN_HEIGHT,
+          paddingLeft: sidebarPane ? SIDEBAR_EDGE_INSET : 20,
+          paddingRight: sidebarPane ? SIDEBAR_EDGE_INSET : 20,
+        }}
+      >
+        <Text
+          fontSize={14}
+          fontWeight="semibold"
+          color={color}
+          numberOfLines={1}
+          iosRenderer="core-text"
+          layout={{ flexShrink: 1 }}
+        >
+          {m(SHELF_LABELS[props.kind])}
+        </Text>
+        {props.kind === "input" ? (
+          <View
+            style={{ background: INPUT_COUNT_BACKGROUND, cornerRadius: 9 }}
+            layout={{ minWidth: 18, height: 18, paddingHorizontal: 6, justifyContent: "center" }}
+          >
+            <Text fontSize={12} fontWeight="semibold" color="#ffffff">
+              {String(props.count)}
+            </Text>
+          </View>
+        ) : (
+          <Text fontSize={13} color={mutedColor}>
+            {String(props.count)}
+          </Text>
+        )}
+        <View layout={{ flex: 1 }} />
+        <Icon
+          name={props.expanded ? "chevron.down" : "chevron.right"}
+          size={12}
+          color={mutedColor}
+        />
+      </Pressable>
+      <View layout={BAND_TOP_LINE_LAYOUT} style={line} />
+      {/* The next band's top line closes a collapsed one. */}
+      {props.expanded ? <View layout={BAND_BOTTOM_LINE_LAYOUT} style={line} /> : null}
+    </View>
   );
 }
 
