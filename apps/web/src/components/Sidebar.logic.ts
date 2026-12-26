@@ -248,6 +248,18 @@ export function sidebarListItemId(item: SidebarListItem): string {
   return item.kind === "marker" ? sidebarMarkerId(item.marker) : item.key;
 }
 
+/** Which sides of a section heading have a thread row. Headings in a row touch each other. */
+export function sidebarHeaderGaps(items: readonly SidebarListItem[], index: number) {
+  const listed = (item: SidebarListItem) =>
+    item.kind !== "marker" || !item.marker.endsWith("placeholder");
+  const above = items.slice(0, index).findLast(listed);
+  const below = items.slice(index + 1).find(listed);
+  return {
+    above: above !== undefined && above.kind !== "marker",
+    below: below !== undefined && below.kind !== "marker",
+  };
+}
+
 function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number): SidebarSection {
   let section: SidebarSection = "pinned";
   for (let i = 0; i < index && i < items.length; i += 1) {

@@ -2,6 +2,7 @@ import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
   resolveSidebarDropTarget,
+  sidebarHeaderGaps,
   sidebarListItemId,
   sidebarMarkerId,
   type SidebarListItem,
@@ -127,7 +128,7 @@ export function createSidebarCollisionDetection(
     );
     const boundary = args.droppableContainers
       .find((container) => container.id === dividerId)
-      ?.node.current?.querySelector(".sidebar-drag-boundary-label")
+      ?.node.current?.querySelector("[data-drag-boundary]")
       ?.getBoundingClientRect();
     let nearest: string | number | undefined;
     const liveTop = (id: string) =>
@@ -234,7 +235,8 @@ export function createSidebarSortingStrategy(input: {
       if (item.kind === "marker") {
         if (isShelfHeader(item)) {
           const height = rects[index]?.height;
-          if (height) headerScale ??= height / 32;
+          const gaps = sidebarHeaderGaps(items, index);
+          if (height) headerScale ??= height / (32 + (gaps.above ? 4 : 0) + (gaps.below ? 4 : 0));
         }
         continue;
       }

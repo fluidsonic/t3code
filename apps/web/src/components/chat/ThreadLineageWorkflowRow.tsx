@@ -230,7 +230,6 @@ export function ThreadLineageWorkflowRow({
             return (
               <li key={phase.index}>
                 <CollapsibleSectionHeader
-                  variant="panel"
                   tone={phase.state === "running" ? "emphasized" : "muted"}
                   expanded={open}
                   aria-label={
