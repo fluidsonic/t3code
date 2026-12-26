@@ -176,6 +176,7 @@ export type PartitionableThread = Pick<
   | "lineage"
   | "movedFrom"
   | "pendingGuestMessageCount"
+  | "pendingRequestAt"
   | "pendingSubagentRequest"
   | "pendingUserInputAt"
   | "pinOrderKey"
