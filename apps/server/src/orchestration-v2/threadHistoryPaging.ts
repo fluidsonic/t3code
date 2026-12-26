@@ -13,6 +13,7 @@ import {
   type TurnFoldReplyEntry,
 } from "@t3tools/shared/turnFoldReplies";
 import * as DateTime from "effect/DateTime";
+import { isLiveUserShellCommand } from "@t3tools/shared/orchestrationV2Timeline";
 import * as Schema from "effect/Schema";
 
 import { estimateJsonBytes, estimateSerializedBytes, jsonStringBytes } from "./LiveStreamBudget.ts";
@@ -1516,6 +1517,14 @@ export function buildBoundedThreadProjection(input: {
   }
   for (const item of dependencyTurnItems) {
     turnItemById.set(String(item.id), item);
+  }
+  // Undelivered commands are composer state outside the timeline window.
+  if (input.projection.thread.hasShellCommands === true) {
+    for (const item of controlProjection.turnItems) {
+      if (isLiveUserShellCommand(item, controlProjection.runs)) {
+        turnItemById.set(String(item.id), item);
+      }
+    }
   }
   const turnItems = [...turnItemById.values()];
 
