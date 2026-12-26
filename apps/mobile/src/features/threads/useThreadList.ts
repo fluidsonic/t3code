@@ -126,6 +126,8 @@ export function useThreadList(input: {
   readonly pendingOrder: LayoutInput["pendingOrder"];
   readonly shelfPreferencesLoaded: boolean;
   readonly toggledGroupKeys?: ReadonlySet<string>;
+  readonly inputShelfExpanded: boolean;
+  readonly idleShelfExpanded: boolean;
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
@@ -220,6 +222,8 @@ export function useThreadList(input: {
         queuedThreadKeys: input.queuedThreadKeys,
         settledLimit: input.settledLimit,
         now: layoutTime,
+        inputShelfExpanded: input.inputShelfExpanded,
+        idleShelfExpanded: input.idleShelfExpanded,
         workingShelfEnabled,
         workingShelfExpanded: input.workingShelfExpanded,
         projectFolders,
@@ -253,6 +257,8 @@ export function useThreadList(input: {
       input.queuedThreadKeys,
       input.settledLimit,
       layoutTime,
+      input.inputShelfExpanded,
+      input.idleShelfExpanded,
       workingShelfEnabled,
       input.workingShelfExpanded,
       projectFolders,
@@ -298,6 +304,8 @@ export function useThreadList(input: {
     return buildThreadListRowItems({
       ...layout,
       pendingTasks,
+      inputShelfExpanded: input.inputShelfExpanded,
+      idleShelfExpanded: input.idleShelfExpanded,
       workingShelfExpanded: input.workingShelfExpanded,
       snoozedShelfExpanded: input.snoozedShelfExpanded,
       settledShelfExpanded: input.settledShelfExpanded,
@@ -311,6 +319,8 @@ export function useThreadList(input: {
   }, [
     layout,
     pendingTasks,
+    input.inputShelfExpanded,
+    input.idleShelfExpanded,
     input.workingShelfExpanded,
     input.snoozedShelfExpanded,
     input.settledShelfExpanded,
