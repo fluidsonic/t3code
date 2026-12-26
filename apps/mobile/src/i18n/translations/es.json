@@ -7455,8 +7455,6 @@
   "2cec26b48868bb17": "Crear",
   "24f4b84c739c460f": ["¿Desagrupar ", ["name"], "?"],
   "3399ff8d8652ca56": "Los hilos se quedan en sus listas actuales.",
-  "9f93cd2411723c4a": "Mantén pulsado un hilo. Elige «Más» → «Añadir al grupo» o, si ya está agrupado, «Más» → «Grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
-  "3842b7c563d94e76": "Mantén pulsado un hilo. En «Más» y luego «Organizar» si aparece, elige «Añadir al grupo» o «Mover al grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
   "47cd1f3aafc890ef": [["count", "plural", { "one": [["shown"], " hilo"], "other": [["shown"], " hilos"] }]],
   "5ca008b1629ffacb": ["Pull requests: ", ["count"]],
   "3e9a8eef15d24479": "Muestra los hilos del grupo.",
@@ -8282,5 +8280,9 @@
   "477d148a74f0ac47": "Aprobación de cambio de archivo",
   "869abeccaab20e89": "Aprobación de lectura de archivo",
   "aeb4576691e3b4e5": "Aprobación de permiso de app",
-  "d59f43c16eeb635a": "Aprobación de acceso de app"
+  "d59f43c16eeb635a": "Aprobación de acceso de app",
+  "15abdb0c5bc3187d": "Mantén pulsado un hilo. Elige «Más» → «Añadir al grupo» o, si ya está agrupado, «Más» → «Grupo». Los subagentes quedan aparte.",
+  "b94f212282519c44": "Mantén pulsado un hilo. En «Más» y luego «Organizar» si aparece, elige «Añadir al grupo» o «Mover al grupo». Los subagentes quedan aparte.",
+  "db5d0382aa7f6542": "Agrupar hilos nuevos automáticamente",
+  "7ac88c5ea3254674": "Las bifurcaciones y los hilos que inicia un agente se unen al grupo del hilo del que salen. Si está desactivado, empiezan sin grupo."
 }

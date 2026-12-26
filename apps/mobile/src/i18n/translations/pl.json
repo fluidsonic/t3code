@@ -7970,8 +7970,6 @@
   "2cec26b48868bb17": "Utwórz",
   "24f4b84c739c460f": ["Rozgrupować ", ["name"], "?"],
   "3399ff8d8652ca56": "Wątki zostaną na swoich obecnych listach.",
-  "9f93cd2411723c4a": "Przytrzymaj wątek. Wybierz „Więcej” → „Dodaj do grupy” lub „Więcej” → „Grupa”, jeśli wątek jest już w grupie. Forki i wątki uruchomione przez agenta dołączają automatycznie. Subagenci pozostają osobno.",
-  "3842b7c563d94e76": "Przytrzymaj wątek. W „Więcej” (potem „Organizuj”, jeśli jest widoczne) wybierz „Dodaj do grupy” lub „Przenieś do grupy”. Forki i wątki uruchomione przez agenta dołączają automatycznie. Subagenci pozostają osobno.",
   "47cd1f3aafc890ef": [["count", "plural", { "one": [["shown"], " wątek"], "few": [["shown"], " wątki"], "many": [["shown"], " wątków"], "other": [["shown"], " wątku"] }]],
   "5ca008b1629ffacb": ["Pull requesty: ", ["count"]],
   "3e9a8eef15d24479": "Pokazuje wątki grupy.",
@@ -8911,5 +8909,9 @@
   "477d148a74f0ac47": "Zatwierdzenie zmiany pliku",
   "869abeccaab20e89": "Zatwierdzenie odczytu pliku",
   "aeb4576691e3b4e5": "Zatwierdzenie uprawnienia aplikacji",
-  "d59f43c16eeb635a": "Zatwierdzenie dostępu aplikacji"
+  "d59f43c16eeb635a": "Zatwierdzenie dostępu aplikacji",
+  "15abdb0c5bc3187d": "Przytrzymaj wątek. Wybierz „Więcej” → „Dodaj do grupy” lub „Więcej” → „Grupa”, jeśli wątek jest już w grupie. Subagenci pozostają osobno.",
+  "b94f212282519c44": "Przytrzymaj wątek. W „Więcej” (potem „Organizuj”, jeśli jest widoczne) wybierz „Dodaj do grupy” lub „Przenieś do grupy”. Subagenci pozostają osobno.",
+  "db5d0382aa7f6542": "Automatycznie grupuj nowe wątki",
+  "7ac88c5ea3254674": "Forki i wątki uruchomione przez agenta dołączają do grupy wątku, z którego pochodzą. Po wyłączeniu zaczynają bez grupy."
 }
