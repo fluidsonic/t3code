@@ -286,11 +286,7 @@ export function WorkingSectionSettings() {
         />
       </SettingsSection>
       <Text className="px-2 text-sm text-foreground-muted">
-        <T>
-          Fold working and monitoring threads into a Working section. They return to the top of the
-          list when they need you. While this is on, active threads are ordered by time and cannot
-          be moved.
-        </T>
+        {gt`Show working and monitoring threads in a separate section. Threads that need your input appear above Idle.`}
       </Text>
     </View>
   );
