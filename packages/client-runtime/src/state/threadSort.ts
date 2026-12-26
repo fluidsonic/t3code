@@ -107,7 +107,13 @@ export function sortSettledThreads<T extends SettledThreadTimestampInput & { rea
 
 export type ThreadSortAtInput = Pick<
   EnvironmentThreadShell,
-  "id" | "environmentId" | "createdAt" | "unsettledAt" | "latestRun" | "snoozedUntil"
+  | "id"
+  | "environmentId"
+  | "createdAt"
+  | "unsettledAt"
+  | "latestRun"
+  | "pendingRequestAt"
+  | "snoozedUntil"
 >;
 
 // Immutable shells keep their parsed times while another thread streams.
@@ -115,8 +121,8 @@ const sortTimes = new WeakMap<ThreadSortAtInput, { activity: number; wake: numbe
 
 /**
  * The one time Input needed, Idle and Working sort by, newest first: when the thread was created,
- * reopened, sent a prompt, finished a run, or woke from a snooze. Only server times count, so every
- * client lists the same order.
+ * reopened, sent a prompt, asked for input, finished a run, or woke from a snooze. Only server
+ * times count, so every client lists the same order.
  */
 function threadSortAt(thread: ThreadSortAtInput, nowMs: number): number {
   let times = sortTimes.get(thread);
@@ -127,6 +133,8 @@ function threadSortAt(thread: ThreadSortAtInput, nowMs: number): number {
         toSortableTimestamp(thread.unsettledAt ?? undefined) ?? 0,
         toSortableTimestamp(thread.latestRun?.requestedAt ?? undefined) ?? 0,
         toSortableTimestamp(thread.latestRun?.completedAt ?? undefined) ?? 0,
+        // Answering a request continues the same run, so only the next request's time is new.
+        toSortableTimestamp(thread.pendingRequestAt ?? undefined) ?? 0,
       ),
       wake: toSortableTimestamp(thread.snoozedUntil ?? undefined) ?? 0,
     };

@@ -170,20 +170,23 @@ describe("sortThreadsBySortAt", () => {
     completedAt,
   });
 
-  it("lists by the latest of creation, reopening, send, finish and a passed wake", () => {
+  it("lists by the latest of creation, reopening, send, finish, request and a passed wake", () => {
     const sorted = sortThreadsBySortAt(
       [
         row("created", { createdAt: at(3) }),
         row("reopened", { unsettledAt: at(4) }),
         row("sent", { latestRun: run(at(5), null) }),
         row("finished", { latestRun: run(at(2), at(6)) }),
-        row("woke", { snoozedUntil: at(7) }),
+        // Its run is older than every other thread's, but it asked again just now.
+        row("asked-again", { latestRun: run(at(2), null), pendingRequestAt: at(7) }),
+        row("woke", { snoozedUntil: at(8) }),
         row("still-snoozed", { snoozedUntil: at(23) }),
       ],
-      Date.parse(at(8)),
+      Date.parse(at(9)),
     );
     expect(sorted.map((thread) => thread.id)).toEqual([
       "woke",
+      "asked-again",
       "finished",
       "sent",
       "reopened",
