@@ -337,7 +337,7 @@ Each world matches its history: files are relative to the template's working dir
 
 Runner support:
 
-- `world.browserAgentAccess: false` builds T3's Claude and Codex text without browser access. Every `preview_*` and `t3_preview_*` call then fails with `PreviewAutomationUnavailableError`'s message. T3 still lists the tools.
+- `world.browserAgentAccess: false` builds T3's Claude and Codex text and tool list without the browser. A `preview_*` or `t3_preview_*` call made anyway fails as an unknown tool.
 - A preview mock that decodes as a `PreviewAutomationError`, such as `PreviewAutomationUnsupportedClientError`, fails the call with that error's message.
 - `shellMustNot` and `shellMust` read the scripts the agent wrote and ran in every case, not only in secret cases.
 - A `minCalls` or `maxCalls` key may list alternatives (`preview_status|preview_open`), and their calls count together.

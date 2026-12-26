@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import {
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+  t3CodeOrchestrationInstructions,
   t3CodeOrchestrationSections,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
@@ -124,6 +125,12 @@ export const piMcpConfig = {
   SKILL_MENTION_PATTERN: String.raw`(?<=(?:^|\s|${SCRIPT_PUNCTUATION.source})[*~]*)\p{Sc}((?:(?!${SCRIPT_PUNCTUATION.source})\S)+)`,
   SKILL_TRAILING_PUNCTUATION: [...SKILL_TRAILING_PUNCTUATION],
   FILE_CHANGE_TOOLS: PI_FILE_CHANGE_TOOLS,
+  WITHOUT_BROWSER: {
+    ORCHESTRATION_INSTRUCTIONS: t3CodeOrchestrationInstructions({ browserTools: false }).trim(),
+    DELEGATE_ONLY_INSTRUCTIONS: t3CodeOrchestrationSections(false, { browserTools: false }).join(
+      "\n\n",
+    ),
+  },
 };
 
 declare const __T3CODE_PI_MCP_EXTENSION__: string;
