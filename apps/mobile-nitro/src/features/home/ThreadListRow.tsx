@@ -553,7 +553,6 @@ function preloadRowIcons(theme: Theme, tone: ThreadRowTone) {
     { name: "alarm", size: 12, color: tone.status === null ? theme.working : tone.muted },
     { name: "exclamationmark.triangle", size: 11, color: attention },
     { name: "tray.and.arrow.up", size: 12, color: tone.muted },
-    { name: "pin", size: 11, color: tone.muted },
     ...[theme.muted, theme.online, theme.closed, theme.merged].map((color) => ({
       name: "square.3.layers.3d",
       size: 12,
@@ -742,7 +741,6 @@ interface ThreadCardLive {
 interface ThreadCardProps {
   readonly thread: EnvironmentThreadShell;
   readonly wokeAt: string | null;
-  readonly pinned: boolean;
   readonly hasQueuedMessages: boolean;
   readonly timeLabel: string;
   readonly context: CardContext;
@@ -927,13 +925,10 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         ) : undefined
       }
       topTrailing={
-        props.hasQueuedMessages || props.pinned || hostPressure !== null ? (
+        props.hasQueuedMessages || hostPressure !== null ? (
           <>
             {props.hasQueuedMessages ? (
               <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
-            ) : null}
-            {props.pinned ? (
-              <Icon name="pin" size={11} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
             {hostPressure === null ? null : (
               <ThreadHostPressureIcon
@@ -1089,9 +1084,6 @@ function defaultThreadCard(
         <View layout={STATUS_CLUSTER_LAYOUT}>
           {props.hasQueuedMessages ? (
             <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
-          ) : null}
-          {props.pinned ? (
-            <Icon name="pin" size={11} color={tone.muted} opacity={fadeOpacity} />
           ) : null}
           {live.hostPressure === null ? null : (
             <ThreadHostPressureIcon
@@ -1702,7 +1694,6 @@ function ThreadListRowView(props: ThreadRowData) {
             {
               thread,
               wokeAt: item.item.wokeAt,
-              pinned: item.item.pinned,
               hasQueuedMessages: item.hasQueuedMessages,
               timeLabel: item.timeLabel,
               context,
@@ -1724,7 +1715,6 @@ function ThreadListRowView(props: ThreadRowData) {
           {
             thread,
             wokeAt: item.item.wokeAt,
-            pinned: item.item.pinned,
             hasQueuedMessages: item.hasQueuedMessages,
             timeLabel: item.timeLabel,
             context,
