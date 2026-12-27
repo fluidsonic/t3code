@@ -238,6 +238,8 @@ export interface CommandPaletteItem {
   /** Thread rows rank by this, with use history, instead of by `searchTerms`. */
   readonly threadSearch?: ThreadSearchSubject;
   readonly threadRef?: ScopedThreadRef;
+  /** An archived thread; search lists it under Archived threads. */
+  readonly archived?: boolean;
   /** Shown in place of the description when the match is not in the title. */
   readonly matchHint?: SearchMatchHint;
   readonly icon: ReactNode;
@@ -498,11 +500,15 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
     runThread: (thread: TThread) => Promise<void>;
     /** Makes the environment searchable; pass it only with two or more environments. */
     environmentLabelOf?: (thread: TThread) => string | null;
+    /** Lists archived threads instead of live ones. */
+    archived?: boolean;
   },
   resolve: MessageResolver = mSource,
 ): CommandPaletteActionItem[] {
   // Callers order these: recents by last use, search results by rank.
-  const visibleThreads = filterSearchableThreads(input.threads);
+  const visibleThreads = filterSearchableThreads(input.threads, {
+    archived: input.archived === true,
+  });
 
   return visibleThreads.map((thread) => {
     const project = input.projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
@@ -550,6 +556,7 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
         ),
         icon: input.icon,
       },
+      input.archived ? { archived: true } : {},
       leadingContent ? { titleLeadingContent: leadingContent } : {},
       trailingContent ? { titleTrailingContent: trailingContent } : {},
       // Last in its group: picking the thread already open does nothing.
@@ -707,51 +714,72 @@ export function filterCommandPaletteGroups(
   );
   const phraseValues = new Set(phraseItems.map((item) => item.value));
   const now = input.now ?? Date.now();
+  // Unlimited: the thread sections below split and limit the matches after ranking.
   const ranked = rankSearchGroups(
-    searchableGroups.map((group) => {
-      if (group.value !== "threads-search") return { group, items: group.items };
-      let secondaryCount = 0;
-      for (const item of group.items) {
-        if (item.secondary) secondaryCount += 1;
-      }
-      return {
-        group,
-        items: group.items,
-        limit: PALETTE_THREAD_LIMIT + secondaryCount + phraseValues.size,
-      };
-    }),
+    searchableGroups.map((group) => ({ group, items: group.items })),
     (item, options) => rankPaletteItem(item, normalizedQuery, now, options),
   );
   const threadsMatch = ranked.some(({ group }) => group.value === "threads-search");
   const wholeNames: CommandPaletteGroup[] = [];
   const groups: CommandPaletteGroup[] = [];
   const contextOnly = new Set<string>();
-  for (const { group, ranked: entries } of ranked) {
-    // Secondary items stay below the rest; the sort is stable, so score order holds.
-    const limit =
+  // Thread matches split by state, in rank order; only the current threads list them all.
+  const threadSections = [
+    { value: "threads-search", label: resolve(msg("Current threads")), limit: Infinity },
+    {
+      value: "threads-settled-search",
+      label: resolve(msg("Settled threads")),
+      limit: PALETTE_THREAD_LIMIT,
+    },
+    {
+      value: "threads-archived-search",
+      label: resolve(msg("Archived threads")),
+      limit: PALETTE_THREAD_LIMIT,
+    },
+  ];
+  const threadSectionOf = (item: PaletteItem) =>
+    item.archived ? 2 : item.threadSearch?.settled ? 1 : 0;
+  for (const { group, ranked: groupEntries } of ranked) {
+    const sections =
       group.value === "threads-search"
-        ? PALETTE_THREAD_LIMIT
-        : group.value === "nested-search" || (searchesEverything && threadsMatch)
-          ? PALETTE_SECONDARY_LIMIT
-          : entries.length;
-    // Hints are built only for the rows shown.
-    const exactItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
-    const items: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
-    for (const { item, match } of entries.toSorted(
-      (left, right) => Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false),
-    )) {
-      if (exactItems.length + items.length >= limit) break;
-      const wholeName = !item.secondary && phraseValues.size > 0 && isWholeNameMatch(match.quality);
-      if (!wholeName && phraseValues.has(item.value)) continue;
-      const matchHint = match.ranges.length === 0 ? match.explain?.() : undefined;
-      const result = matchHint ? { ...item, matchHint } : item;
-      (wholeName ? exactItems : items).push(result);
-      if (match.contextOnly) contextOnly.add(item.value);
+        ? threadSections.map((section, index) => ({
+            section: { ...group, value: section.value, label: section.label },
+            limit: section.limit,
+            entries: groupEntries.filter(({ item }) => threadSectionOf(item) === index),
+          }))
+        : [
+            {
+              section: group,
+              limit:
+                group.value === "nested-search" || (searchesEverything && threadsMatch)
+                  ? PALETTE_SECONDARY_LIMIT
+                  : groupEntries.length,
+              entries: groupEntries,
+            },
+          ];
+    for (const { section, limit, entries } of sections) {
+      // Hints are built only for the rows shown.
+      const exactItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+      const items: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+      // Secondary items stay below the rest; the sort is stable, so score order holds.
+      for (const { item, match } of entries.toSorted(
+        (left, right) =>
+          Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false),
+      )) {
+        if (exactItems.length + items.length >= limit) break;
+        const wholeName =
+          !item.secondary && phraseValues.size > 0 && isWholeNameMatch(match.quality);
+        if (!wholeName && phraseValues.has(item.value)) continue;
+        const matchHint = match.ranges.length === 0 ? match.explain?.() : undefined;
+        const result = matchHint ? { ...item, matchHint } : item;
+        (wholeName ? exactItems : items).push(result);
+        if (match.contextOnly) contextOnly.add(item.value);
+      }
+      if (exactItems.length > 0) {
+        wholeNames.push({ ...section, value: `${section.value}-exact`, items: exactItems });
+      }
+      if (items.length > 0) groups.push({ ...section, items });
     }
-    if (exactItems.length > 0) {
-      wholeNames.push({ ...group, value: `${group.value}-exact`, items: exactItems });
-    }
-    if (items.length > 0) groups.push({ ...group, items });
   }
 
   if (messageItems.length === 0) return groups;
