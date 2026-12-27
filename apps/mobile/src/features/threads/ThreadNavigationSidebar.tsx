@@ -668,7 +668,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             threadGroups={listedThreadGroups}
             hasQueuedMessages={item.hasQueuedMessages}
             snoozed={item.item.snoozed}
-            pinned={item.item.pinned}
             wokeAt={item.item.wokeAt}
             snoozePresetMinute={snoozePresetMinute}
             resolvedSnoozePresets={resolvedSnoozePresets.get(thread.environmentId)}
