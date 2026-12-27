@@ -1,4 +1,4 @@
-import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { SectionBand } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
@@ -85,63 +85,68 @@ export function SidebarDragBoundary(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
+      className={cn(
+        "pointer-events-none relative -mx-(--sidebar-content-inset) -mb-px",
+        props.visible ? "h-6" : "h-0",
+      )}
     >
       {props.visible ? (
-        <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
-          <span
-            className={cn(
-              "shrink-0 text-xs font-medium",
-              props.isDropTarget ? "text-primary" : "text-sidebar-foreground/80",
-            )}
-          >
+        <div data-drag-boundary className="sidebar-drag-boundary-label absolute inset-0">
+          <SectionBand size="compact" tone={props.isDropTarget ? "accent" : "default"}>
             {props.label}
-          </span>
-          <span
-            aria-hidden
-            className={cn(
-              "h-px flex-1",
-              props.isDropTarget ? "bg-primary/50" : "bg-sidebar-foreground/25",
-            )}
-          />
+          </SectionBand>
         </div>
       ) : null}
     </SortableSidebarMarker>
   );
 }
 
+const SHELF_BY_MARKER = {
+  "input-header": "input",
+  "pinned-divider": "active",
+  "working-header": "working",
+  "snoozed-header": "snoozed",
+  "settled-header": "settled",
+} as const;
+
 export function SidebarSectionHeader(props: {
-  marker: "working-header" | "snoozed-header" | "settled-header";
+  marker: keyof typeof SHELF_BY_MARKER;
   label: string;
-  /** A muted trailing count. */
   count: number;
+  /** Which sides have a thread row, from {@link sidebarHeaderGaps}. */
+  gaps: { above: boolean; below: boolean };
   className?: string;
-  dragging?: boolean;
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
-  const shelf =
-    props.marker === "working-header"
-      ? "working"
-      : props.marker === "snoozed-header"
-        ? "snoozed"
-        : "settled";
+  const shelf = SHELF_BY_MARKER[props.marker];
+  // The sorting strategy counts these two without the list's 1px gap, so they hold it themselves.
+  const isBoundary = shelf === "input" || shelf === "active";
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5 h-8", props.className)}
+      className={cn(
+        "relative -mx-(--sidebar-content-inset)",
+        props.gaps.above && "pt-1",
+        props.gaps.below && "pb-1",
+        isBoundary && "-mb-px border-b border-transparent",
+        props.className,
+      )}
     >
-      <CollapsibleSectionHeader
-        data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
-        onClick={props.count > 0 ? props.toggle.onToggle : undefined}
-        expanded={props.count > 0 ? props.toggle.expanded : undefined}
-        tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
-      >
-        {props.label}
-      </CollapsibleSectionHeader>
+      <div data-drag-boundary={isBoundary ? "" : undefined}>
+        <SectionBand
+          data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
+          onClick={props.count > 0 ? props.toggle.onToggle : undefined}
+          expanded={props.count > 0 ? props.toggle.expanded : undefined}
+          tone={props.isDropTarget ? "accent" : "default"}
+          data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
+          count={props.count}
+          urgent={shelf === "input"}
+        >
+          {props.label}
+        </SectionBand>
+      </div>
     </SortableSidebarMarker>
   );
 }
