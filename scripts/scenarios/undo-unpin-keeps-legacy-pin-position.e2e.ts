@@ -42,26 +42,40 @@ test(
     );
 
     await t3.open(arranged);
-    const olderRow = browser.locator(`li[data-thread-item$=":${older.threadId}"]`);
-    const unpin = olderRow.getByRole("button", "Unpin thread", { exact: true });
-    await unpin.tap();
-    await unpin.waitFor({ state: "detached" });
+    const olderPin = browser.locator(
+      `li[data-thread-item$=":${older.threadId}"][data-sidebar-section="pinned"]`,
+    );
+    await olderPin.waitFor();
+    await browser.evaluate((selector) => {
+      const element = document.querySelector(selector)!;
+      const { x, y } = element.getBoundingClientRect();
+      element.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button: 2,
+          clientX: x + 40,
+          clientY: y + 10,
+        }),
+      );
+      return null;
+    }, `[data-sidebar-row$=":${older.threadId}"]`);
+    await screen.getByRole("menuitem", "Unpin", { exact: true }).tap();
+    await olderPin.waitFor({ state: "detached" });
     await screen.getByRole("button", /undo/i).tap();
-    await unpin.waitFor();
+    await olderPin.waitFor();
     // Reload so the order comes from the server, not the optimistic restore.
     await t3.open(arranged);
-    await unpin.waitFor();
+    await olderPin.waitFor();
 
     await app.screenshot("pinned-order-after-undo");
     const pinnedOrder = await browser.evaluate(
       (pins) =>
-        [...document.querySelectorAll("li[data-thread-item]")]
-          .filter((row) => row.querySelector('button[aria-label="Unpin thread"]'))
-          .flatMap((row) =>
-            pins.flatMap(({ id, title }) =>
-              row.getAttribute("data-thread-item")?.endsWith(`:${id}`) ? [title] : [],
-            ),
+        [...document.querySelectorAll('li[data-sidebar-section="pinned"]')].flatMap((row) =>
+          pins.flatMap(({ id, title }) =>
+            row.getAttribute("data-thread-item")?.endsWith(`:${id}`) ? [title] : [],
           ),
+        ),
       [
         { id: older.threadId, title: "Older pin" },
         { id: arranged.threadId, title: "Arranged pin" },

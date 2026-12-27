@@ -382,7 +382,6 @@ export function SettingsThreadRowsRouteScreen() {
                   preview
                   thread={sample.thread}
                   variant="card"
-                  pinned={sample.pinned}
                   wokeAt={sample.wokeAt}
                   timeLabel={formatCompactRelativeTime(
                     resolveThreadActivityTimestamp(sample.thread) ?? sample.thread.createdAt,
