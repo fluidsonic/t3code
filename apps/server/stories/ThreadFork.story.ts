@@ -17,10 +17,10 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
 
         Story.when(Thread.fork(parent, child, { title: "Branch experiment" })),
         Story.projection(parent, (p) => {
-          assert.isNotNull(p.thread.group);
+          assert.exists(p.thread.group);
         }),
         Story.projection(child, (p) => {
-          assert.isNotNull(p.thread.group);
+          assert.exists(p.thread.group);
         }),
 
         // First turn in the fork invokes native forkThread before startTurn.
