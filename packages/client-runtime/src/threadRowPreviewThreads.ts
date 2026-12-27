@@ -40,12 +40,10 @@ interface PreviewSpec {
   readonly remote: boolean;
   /** Running subagents; a thread waiting on them reads as Waiting, as in the sidebar. */
   readonly subagents: number;
-  readonly pinned?: boolean;
 }
 
 export interface PreviewThread {
   readonly thread: EnvironmentThreadShell;
-  readonly pinned: boolean;
   readonly project: EnvironmentProject;
   readonly wokeAt: string | null;
   readonly remote: boolean;
@@ -84,7 +82,6 @@ const EXAMPLES: ReadonlyArray<PreviewSpec> = [
     minutesAgo: 4,
     remote: false,
     subagents: 0,
-    pinned: true,
   },
   {
     title: 3,
@@ -219,7 +216,6 @@ function randomSpecs(random: () => number): ReadonlyArray<PreviewSpec> {
       minutesAgo: running ? 1 + Math.floor(random() * 45) : Math.floor(2 + random() * 4000),
       remote: random() < 0.4,
       subagents: status === "waiting" ? 1 + Math.floor(random() * 3) : 0,
-      pinned: random() < 0.15,
     };
   });
 }
@@ -360,7 +356,6 @@ function previewThread(
     thread: presentThreadShell(environmentId, shell),
     project,
     wokeAt: spec.status === "woke" ? iso(now, 2) : null,
-    pinned: spec.pinned === true,
     remote: spec.remote,
   };
 }
