@@ -132,6 +132,27 @@ describe("Spec: Server Restart Continuation & Recovery", () => {
     },
   );
 
+  it.effect(
+    "continues a turn that waited on an approval, so it asks for the approval again",
+    () => {
+      const t1 = Thread.ref("restart-approval");
+      return autoContinueStory(
+        Story.runningTurn(t1, "push the branch"),
+        Story.emit(Provider.approvalRequest(t1, { id: "approval-cut" })),
+
+        // The restart loses the approval's callback; the continuation says so instead of stopping.
+        Story.reconcile("startup"),
+        Story.turnStarts(t1, /waiting for an approval.*did not run/s),
+        Story.emit(Provider.turnCompleted(t1)),
+
+        Story.runs(t1, ["cancelled", "completed"]),
+        Story.projection(t1, (p) => {
+          assert.equal(p.runtimeRequests.find((r) => r.id === "approval-cut")?.status, "expired");
+        }),
+      );
+    },
+  );
+
   it.effect("does not continue a run the user already asked to stop before the restart", () => {
     const t1 = Thread.ref("restart-after-stop");
     return autoContinueStory(
