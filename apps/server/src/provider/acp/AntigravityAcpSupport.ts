@@ -32,6 +32,7 @@ import {
 } from "../antigravityAuthSupport.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
+  acpChangeStaysInTempFolder,
   acpPermissionDisposition,
   unknownRecord,
   type AcpRuntimePolicy,
@@ -98,6 +99,11 @@ export const antigravitySteersWithPrompt = (
   const parsed = parseAntigravityVersion(initializeResult.agentInfo?.version);
   return parsed !== undefined && compareAntigravityVersions(parsed, PROMPT_STEERING_RELEASE) >= 0;
 };
+
+/** `agy acp` 1.5.25 answers a prompt -32603 while its running prompt waits on an answer. */
+export const antigravityPromptAwaitsAnswers = (error: EffectAcpErrors.AcpError) =>
+  error._tag === "AcpRequestError" &&
+  error.errorMessage.includes("the running prompt is waiting for a permission or question answer");
 
 export const antigravityAppendsSystemPrompt = (
   initializeResult: EffectAcpSchema.InitializeResponse,
@@ -282,12 +288,18 @@ export function antigravityPermissionDisposition(
 ) {
   const disposition = acpPermissionDisposition(policy, request);
   if (disposition === "deny") return "deny";
+  const unprompted = policy.approvalPolicy === undefined || policy.approvalPolicy === "never";
   // T3 authorizes its own MCP server, so Auto and Auto-accept edits run it unasked, as Claude does.
   if (
     (policy.runtimeMode === "auto" || policy.runtimeMode === "auto-accept-edits") &&
-    (policy.approvalPolicy === undefined || policy.approvalPolicy === "never") &&
+    unprompted &&
     isAntigravityT3McpRequest(request)
   ) {
+    return "allow";
+  }
+  // agy's Auto asks before replacing lines in a file outside a repository, so every scratch
+  // edit in the temp folder would ask; Codex's Auto sandbox writes there freely.
+  if (policy.runtimeMode === "auto" && unprompted && acpChangeStaysInTempFolder(policy, request)) {
     return "allow";
   }
   // agy's Auto has already reviewed what it sends; the user decides unless the sandbox forbids it.
