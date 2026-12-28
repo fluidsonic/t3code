@@ -648,10 +648,8 @@ describe("sidebar render isolation", () => {
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
 
     const activeProject = project("active");
-    const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
-      ...threadShell(activeProject.id, index),
-      activeOrderKey,
-    }));
+    // Equal times list by id: thread-0 first.
+    const threads = [0, 1, 2, 3].map((index) => threadShell(activeProject.id, index));
     const keys = threads.map((thread) =>
       scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
     );
@@ -811,10 +809,8 @@ describe("sidebar settle sweep", () => {
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
 
     const activeProject = project("active");
-    const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
-      ...threadShell(activeProject.id, index),
-      activeOrderKey,
-    }));
+    // Equal times list by id: thread-0 first.
+    const threads = [0, 1, 2, 3].map((index) => threadShell(activeProject.id, index));
     const keys = threads.map((thread) =>
       scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
     );
