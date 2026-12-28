@@ -1781,6 +1781,7 @@ function AssistantMarkdownBlocks(props: {
               definitions,
             ),
           ),
+          preserveSoftBreaks: true,
           skills: props.skills,
           models: props.models,
           textStyle: props.markdownStyles.nativeTextStyle,
