@@ -83,8 +83,10 @@ export function isNativeMaintenanceCommand(message: {
   readonly context?:
     | import("@t3tools/contracts/composerContext").OrchestrationMessageContext
     | undefined;
+  readonly shellCommand?: boolean | undefined;
 }): boolean {
   return (
+    message.shellCommand !== true &&
     message.attachments.length === 0 &&
     ["/compact", "/logout"].includes(message.text.trim().toLowerCase())
   );
