@@ -52,7 +52,26 @@ describe("T3 device instructions", () => {
         heading,
       );
 
+      if (tool === "browser") {
+        const withheld = [
+          t3OrchestrationSystemPrompt(true, true, false),
+          prompt({ granted: false, orchestrationDelivered: false, delivered: false }),
+          t3AcpPromptWithInstructions({
+            prompt: "Hi.",
+            state: {
+              interactionMode: "default",
+              hasT3Mcp: true,
+              hasDeviceTools: true,
+              hasBrowserTools: false,
+              toolExposure: "deferred-proxy",
+            },
+          }),
+        ];
+        for (const text of withheld) assert.notMatch(text!, /\bpreview_|browser|page tools/i);
+      }
+
       const late = prompt({ granted: true, orchestrationDelivered: true, delivered: false });
+      if (tool === "browser") assert.include(late, "Never use `preview_*` unasked");
       assert.include(late, block);
       assert.notInclude(late, T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
       assert.equal(
