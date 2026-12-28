@@ -74,10 +74,6 @@ Act on an item once its condition holds, then remove it here.
   `apps/server/src/mcp/OrchestratorMcpService.ts` (task status result). Keep both: fork/61's
   `const heldRuns = heldQueuedRunCount(childControls.runs);` and the PR's `const startHold = …`.
   rerere has it recorded; if either side moves those lines, resolve it the same way.
-- Completion notices that survive a server restart, and `notifyOnCompletion` on `t3_thread_send`
-  (left over when #52287 closed unmerged on 26 December 2026; Theo asked for them as a small change
-  on top of #53290): if an upstream PR or commit adds them, drop
-  fork/69-remote-launch-notice-retry if it also retries linked waits.
 - pingdotgg/t3code#63524 (host updates wait for running threads; replaces the closed #56746): if it
   merges, it treats threads waiting on an approval as blocking the restart and says a restart cancels
   their question, which is wrong with fork/68-restart-approvals, where those threads resume and ask
