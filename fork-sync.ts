@@ -473,6 +473,8 @@ function buildAndroid(version: string): string | null {
       `-Pandroid.injected.signing.key.alias=${ANDROID_KEY_ALIAS}`,
       `-Pandroid.injected.signing.key.password=${ANDROID_KEY_PASSWORD}`,
     ], android);
+  // The Gradle daemon and its Kotlin daemons stay resident for hours and hold several GB.
+  if (existsSync(join(android, "gradlew"))) run(join(android, "gradlew"), ["--stop"], android);
   const output = join(android, "app/build/outputs/apk/release/app-release.apk");
   if (!built || !existsSync(output)) {
     report.push("Android: the APK build failed, so the release has no APK");
