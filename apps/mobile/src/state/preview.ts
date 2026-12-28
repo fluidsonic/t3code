@@ -55,6 +55,7 @@ function applyEvent(current: ThreadPreviewTabs, event: PreviewEvent): ThreadPrev
           title: event.title,
           code: event.code,
           description: event.description,
+          ...(event.crashed ? { crashed: true as const } : {}),
         },
         canGoBack: event.canGoBack ?? existing.canGoBack,
         canGoForward: event.canGoForward ?? existing.canGoForward,
