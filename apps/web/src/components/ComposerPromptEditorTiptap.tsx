@@ -102,6 +102,7 @@ import {
   ComposerCodeBlockExtension,
   ComposerListExtensions,
   buildTiptapContent,
+  insertPlainTextPaste,
   convertBulletItemToTask,
   ComposerCodeExtension,
   ComposerBoldExtension,
@@ -188,6 +189,7 @@ import {
 } from "./chat/assistantCitationCommentDismissal";
 import { composerCodeBlockHighlight } from "./composerCodeBlockHighlight";
 import {
+  isComposerPlainTextPaste,
   importPastedComposerText,
   type PastedComposerClipboard,
   readPastedPlainText,
@@ -202,6 +204,7 @@ import type { ComposerDraftContextRecords } from "./composerContextPresentation"
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 export interface ComposerPromptEditorHandle {
+  pastePlainTextAtEnd: (text: string) => boolean;
   focus: () => void;
   focusAt: (cursor: number) => void;
   focusAtEnd: () => void;
@@ -1742,6 +1745,7 @@ function ComposerPromptEditorTiptapInner(
     };
     const suppressTrigger =
       literal ||
+      transaction.getMeta("uiEvent") === "pasteAsText" ||
       isInCode(updated.view) ||
       [updated.state.selection.$from.nodeBefore, updated.state.selection.$from.nodeAfter].some(
         (node) => node?.isInline && node.isAtom && !node.isText && node.type.name !== "hardBreak",
@@ -2363,6 +2367,16 @@ function ComposerPromptEditorTiptapInner(
             readPastedComposerClipboard(clipboardData, literalText || pastesIntoCode(view));
           if (!captured && clipboardData.files.length > 0 && !paste.context?.records.length)
             return false;
+          if (isComposerPlainTextPaste(event) && !isInCodeBlock(view)) {
+            if (!paste.text) return false;
+            event.preventDefault();
+            const editorInstance = (view.dom as TiptapEditorHTMLElement).editor;
+            if (editorInstance) {
+              insertPlainTextPaste(editorInstance, paste.text);
+              scrollTiptapCaretIntoView(editorInstance);
+            }
+            return true;
+          }
           if (!insertClipboardText(view, paste)) return false;
           event.preventDefault();
           return true;
@@ -2881,6 +2895,14 @@ function ComposerPromptEditorTiptapInner(
   useImperativeHandle(
     editorRef,
     () => ({
+      pastePlainTextAtEnd: (text: string) => {
+        if (!editor || !editor.isEditable) return false;
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+        const inserted = insertPlainTextPaste(editor, text.replace(/\r\n?/g, "\n"));
+        editor.view.focus();
+        scrollTiptapCaretIntoView(editor);
+        return inserted;
+      },
       focus: () => {
         // The collapsed cursor cannot say where inside `$name` text a caret
         // sits, so restoring the caret passes along its exact offset.
