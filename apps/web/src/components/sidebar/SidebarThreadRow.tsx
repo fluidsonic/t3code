@@ -640,9 +640,9 @@ export function sidebarCardHeightRem(input: {
   reservesWrappedTitle: boolean;
 }): number {
   return (
-    (16 +
+    (12 +
       20 +
-      (input.middleFolds ? 0 : 24) +
+      (input.middleFolds ? 0 : 22) +
       (input.bottomFolds ? 0 : input.titleLine === "bottom" ? 22 : 18) +
       (input.reservesWrappedTitle ? 20 : 0)) /
     16
@@ -1919,7 +1919,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           : "[contain-intrinsic-size:auto_--spacing(13.5)]"
         : outline
           ? "[contain-intrinsic-size:auto_--spacing(6)]"
-          : "[contain-intrinsic-size:auto_--spacing(9)]",
+          : "[contain-intrinsic-size:auto_--spacing(8)]",
     );
     // Outline rows show no time, so the hover controls take their own room instead of covering
     // the traits at the end of the line.
@@ -1951,7 +1951,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
+              "pointer-events-none absolute start-3 inset-y-0 w-2",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
@@ -1960,7 +1960,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <span className="absolute inset-y-0 start-0 border-s border-current" />
             )}
             {/* Meets the middle of the title line at any interface font size. */}
-            <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
+            <span className="absolute start-0 top-0 h-4.5 w-full rounded-es border-s border-b border-current" />
           </span>
         ) : null}
         <ThreadHoverCardTrigger
@@ -1988,7 +1988,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 outline && skipOffscreenClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                  : "flex h-8 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && "ps-9",
               )}
@@ -2197,10 +2197,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       data-sidebar-section={props.section}
       {...sortableRootProps}
       {...(fileDropHandlers ?? {})}
-      // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
+      // The hints are the rendered heights. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none py-0.5 [content-visibility:auto]",
+        "list-none [content-visibility:auto]",
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}
@@ -2237,7 +2237,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             unstyled contents would overflow a fixed height onto the next card. */}
         <div
           className={cn(
-            "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
+            "relative z-10 px-(--sidebar-row-content-inset) py-1.5",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
@@ -2362,7 +2362,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           {middleFolds ? null : (
             <div
               className={cn(
-                "mt-1 flex min-w-0 gap-1.5 overflow-x-clip",
+                "mt-0.5 flex min-w-0 gap-1.5 overflow-x-clip",
                 LINE_BADGE_ROOM_CLASS_NAME,
                 titleWraps && titleLine === "middle"
                   ? titleGrows

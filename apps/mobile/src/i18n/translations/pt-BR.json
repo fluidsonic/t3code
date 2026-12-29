@@ -8543,5 +8543,12 @@
   "3bc863e1b606f92e": "Colar JSON",
   "4f26000ee62837ed": "Ociosas",
   "00806ec9aadefaff": "Requer resposta",
-  "9c95c3b0210d8603": "Mostre as conversas em execução e monitoramento em uma seção separada. As que precisam da sua resposta aparecem acima de “Ociosas”."
+  "9c95c3b0210d8603": "Mostre as conversas em execução e monitoramento em uma seção separada. As que precisam da sua resposta aparecem acima de “Ociosas”.",
+  "abcd154d1e268700": "Marca uma thread como Concluída na lista quando ela termina depois da última vez que você a abriu.",
+  "15f5272b95ab2d94": "Marcas de Concluída",
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " thread fixada"], "other": [["count"], " threads fixadas"] }]],
+  "a76f035a9c548edf": [["count", "plural", { "one": [["count"], " thread fixada, precisa da sua resposta"], "other": [["count"], " threads fixadas, algumas precisam da sua resposta"] }]],
+  "fba35dcd2aeebbfe": "Recolhe as threads fixadas.",
+  "6aee314692865189": "Expande as threads fixadas.",
+  "1c8202dc72ed807c": "Fixadas"
 }

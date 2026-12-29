@@ -8739,5 +8739,12 @@
   "3bc863e1b606f92e": "JSON einfügen",
   "4f26000ee62837ed": "Untätig",
   "00806ec9aadefaff": "Eingabe nötig",
-  "9c95c3b0210d8603": "Laufende und überwachende Threads in einem eigenen Abschnitt anzeigen. Threads, die deine Eingabe benötigen, stehen über „Untätig“."
+  "9c95c3b0210d8603": "Laufende und überwachende Threads in einem eigenen Abschnitt anzeigen. Threads, die deine Eingabe benötigen, stehen über „Untätig“.",
+  "abcd154d1e268700": "Einen Thread in der Liste als „Fertig“ markieren, wenn er fertig wird, nachdem du ihn zuletzt geöffnet hast.",
+  "15f5272b95ab2d94": "„Fertig“-Markierungen",
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " angehefteter Thread"], "other": [["count"], " angeheftete Threads"] }]],
+  "a76f035a9c548edf": [["count", "plural", { "one": [["count"], " angehefteter Thread, braucht eine Eingabe"], "other": [["count"], " angeheftete Threads, einige brauchen eine Eingabe"] }]],
+  "fba35dcd2aeebbfe": "Klappt die angehefteten Threads ein.",
+  "6aee314692865189": "Klappt die angehefteten Threads aus.",
+  "1c8202dc72ed807c": "Angeheftet"
 }

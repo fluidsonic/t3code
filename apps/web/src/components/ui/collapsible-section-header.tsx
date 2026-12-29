@@ -62,14 +62,17 @@ export function SectionBand({
   expanded,
   count,
   urgent = false,
+  urgentLabel,
   tone = "default",
   size = "default",
   ...buttonProps
 }: HeaderButtonProps & {
   expanded?: boolean | undefined;
   count?: number;
-  /** The section waits for the user, so its count stands out. */
+  /** A thread in the section waits for the user, so its count stands out. */
   urgent?: boolean;
+  /** Tells screen readers what the urgent color shows, when the heading does not. */
+  urgentLabel?: string | undefined;
   tone?: keyof typeof bandTones;
   size?: "default" | "compact";
 }) {
@@ -77,7 +80,7 @@ export function SectionBand({
   const className = cn(
     // The lines are opaque and sit outside the band, so two bands in a row share one.
     "flex w-full items-center gap-2 px-[calc(var(--sidebar-content-inset)+var(--sidebar-row-content-inset))] text-left text-xs font-semibold shadow-[0_-1px_var(--band-line),0_1px_var(--band-line)] [--band-line:color-mix(in_srgb,var(--sidebar-foreground)_18%,var(--sidebar))] dark:[--band-line:color-mix(in_srgb,var(--sidebar-foreground)_26%,var(--sidebar))]",
-    size === "compact" ? "h-6" : "h-8",
+    size === "compact" ? "h-6" : "h-7",
     colors.band,
     expanded === undefined
       ? "select-none"
@@ -89,6 +92,7 @@ export function SectionBand({
   const content = (
     <>
       <span className="min-w-0 truncate">{children}</span>
+      <span className="flex-1" />
       {count === undefined ? null : (
         <span
           className={cn(
@@ -99,9 +103,11 @@ export function SectionBand({
           )}
         >
           {count}
+          {urgent && count > 0 && urgentLabel ? (
+            <span className="sr-only">, {urgentLabel}</span>
+          ) : null}
         </span>
       )}
-      <span className="flex-1" />
       {expanded === undefined ? null : <SectionChevron expanded={expanded} />}
     </>
   );
