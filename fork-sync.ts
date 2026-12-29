@@ -223,6 +223,8 @@ function sync() {
     if (!merge.ok) finishInProgress("merge", `merging ${entry.branch}`);
   }
 
+  // vp comes from node_modules, which a run removes after it releases to save disk.
+  if (!existsSync(join(REPO, "node_modules/.bin/vp"))) step("pnpm", ["install", "--frozen-lockfile"]);
   step("vp", ["install"]);
   check();
 
