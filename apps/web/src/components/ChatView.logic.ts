@@ -92,6 +92,10 @@ import {
 import * as Schema from "effect/Schema";
 import { threadHasStarted } from "../lib/chatThreadActions";
 import { isEditableFocused } from "../lib/editableFocus";
+import {
+  TYPE_TO_FOCUS_EDITABLE_SELECTOR,
+  TYPE_TO_FOCUS_INTERACTIVE_SELECTOR,
+} from "./chat/composerFocusRedirect";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentThreadDetails } from "../state/threads";
 import {
@@ -1248,14 +1252,25 @@ export function hasServerAcknowledgedLocalDispatch(input: {
   );
 }
 
+/** A press on one of these chose its own focus target, e.g. a menu that takes focus a frame later. */
+export function isFocusTakingPressTarget(target: Pick<Element, "closest">): boolean {
+  return (
+    target.closest(
+      `${TYPE_TO_FOCUS_EDITABLE_SELECTOR},${TYPE_TO_FOCUS_INTERACTIVE_SELECTOR},[tabindex]:not([tabindex="-1"]),[aria-haspopup]`,
+    ) !== null
+  );
+}
+
 // Window return puts the caret in the composer unless focus or a selection is deliberate. A focused button or a
 // clicked row yields, as does a click in the conversation's scrolling boxes or approval text, which keep focus only
-// when reached by keyboard. The selection menu counts as deliberate: Cite's shortcut moves focus there from an HTML
-// preview's frame until key-up.
+// when reached by keyboard. A press on a menu trigger or other focus-taking control yields too. The selection menu
+// counts as deliberate: Cite's shortcut moves focus there from an HTML preview's frame until key-up.
 export function shouldRefocusComposerOnWindowFocus(
   activeElement: (Element & { isContentEditable?: boolean }) | null,
   selection: Pick<Selection, "isCollapsed"> | null,
+  pressedFocusTakingTarget: boolean,
 ): boolean {
+  if (pressedFocusTakingTarget) return false;
   if (selection !== null && !selection.isCollapsed) return false;
   if (activeElement === null || activeElement.tagName === "BODY") return true;
   if (
