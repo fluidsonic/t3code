@@ -8393,5 +8393,12 @@
   "62231e7cc643ba4d": "Starta en vanlig tråd",
   "4f26000ee62837ed": "Inaktiva",
   "00806ec9aadefaff": "Behöver svar",
-  "9c95c3b0210d8603": "Visa trådar som arbetar eller övervakar i ett eget avsnitt. Trådar som behöver ditt svar visas ovanför ”Inaktiva”."
+  "9c95c3b0210d8603": "Visa trådar som arbetar eller övervakar i ett eget avsnitt. Trådar som behöver ditt svar visas ovanför ”Inaktiva”.",
+  "abcd154d1e268700": "Markera en tråd som Klar i listan när den blir klar efter att du senast öppnade den.",
+  "15f5272b95ab2d94": "Klar-markeringar",
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " fäst tråd"], "other": [["count"], " fästa trådar"] }]],
+  "a76f035a9c548edf": [["count", "plural", { "one": [["count"], " fäst tråd, behöver ditt svar"], "other": [["count"], " fästa trådar, några behöver ditt svar"] }]],
+  "fba35dcd2aeebbfe": "Fäller ihop de fästa trådarna.",
+  "6aee314692865189": "Fäller ut de fästa trådarna.",
+  "1c8202dc72ed807c": "Fästa"
 }

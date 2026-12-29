@@ -9280,5 +9280,14 @@
   "62231e7cc643ba4d": "Rozpocznij zwykły wątek",
   "4f26000ee62837ed": "Bezczynne",
   "00806ec9aadefaff": "Wymaga odpowiedzi",
-  "9c95c3b0210d8603": "Pokaż wątki w trakcie pracy lub monitorowania w osobnej sekcji. Wątki wymagające odpowiedzi pojawią się nad sekcją „Bezczynne”."
+  "9c95c3b0210d8603": "Pokaż wątki w trakcie pracy lub monitorowania w osobnej sekcji. Wątki wymagające odpowiedzi pojawią się nad sekcją „Bezczynne”.",
+  "abcd154d1e268700": "Oznacz wątek jako Gotowe na liście, gdy skończy się po Twoim ostatnim otwarciu.",
+  "15f5272b95ab2d94": "Znaczniki Gotowe",
+  "922db6175bbaef23": [["count", "plural", { "few": [["count"], " przypięte wątki"], "many": [["count"], " przypiętych wątków"], "one": [["count"], " przypięty wątek"], "other": [["count"], " przypiętego wątku"] }]],
+  "a76f035a9c548edf": [
+    ["count", "plural", { "few": [["count"], " przypięte wątki, niektóre czekają na odpowiedź"], "many": [["count"], " przypiętych wątków, niektóre czekają na odpowiedź"], "one": [["count"], " przypięty wątek, czeka na odpowiedź"], "other": [["count"], " przypiętego wątku, niektóre czekają na odpowiedź"] }]
+  ],
+  "fba35dcd2aeebbfe": "Zwija przypięte wątki.",
+  "6aee314692865189": "Rozwija przypięte wątki.",
+  "1c8202dc72ed807c": "Przypięte"
 }

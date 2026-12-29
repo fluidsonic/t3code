@@ -253,8 +253,9 @@ type Rows = {
     readonly sidebarPane: boolean;
   };
   sectionHeader: {
-    readonly section: "input" | "active";
+    readonly section: "pinned" | "input" | "active";
     readonly count: number;
+    readonly needsInput: boolean;
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly sidebarPane: boolean;
@@ -277,7 +278,11 @@ type Rows = {
 
 const LIST_END_GAP = 16;
 
+// A section toggle writes a preference, then the list commits and may resize its gap.
+const SECTION_MOTION_WINDOW_MS = 1200;
+
 const SHELF_PREFERENCE = {
+  pinned: "threadListPinnedShelfExpanded",
   input: "threadListInputShelfExpanded",
   active: "threadListIdleShelfExpanded",
   working: "threadListWorkingShelfExpanded",
@@ -312,6 +317,7 @@ const chatRenderers: ListRenderers<Rows> = {
     <ShelfHeader
       kind={item.data.section}
       count={item.data.count}
+      needsInput={item.data.needsInput}
       expanded={item.data.expanded}
       onToggle={item.data.onToggle}
       sidebarPane={item.data.sidebarPane}
@@ -459,6 +465,7 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.sidebarPane === right.data.sidebarPane,
   sectionHeader: (left, right) =>
     left.data.section === right.data.section &&
+    left.data.needsInput === right.data.needsInput &&
     left.data.count === right.data.count &&
     left.data.expanded === right.data.expanded &&
     left.data.sidebarPane === right.data.sidebarPane,
@@ -982,6 +989,8 @@ function ChatsContent() {
     [threads, pinReorderEnvironmentIds, pendingOrder, layoutTime],
   );
   const {
+    doneMarkersEnabled: doneMarkers,
+    threadListPinnedShelfExpanded: pinnedShelfExpanded,
     threadListInputShelfExpanded: inputShelfExpanded,
     threadListIdleShelfExpanded: idleShelfExpanded,
     threadListWorkingShelfExpanded: workingShelfExpanded,
@@ -1040,6 +1049,8 @@ function ChatsContent() {
           : { environmentLabelById: searchEnvironmentLabelById }),
         settledLimit: settledVisibleCount,
         now: layoutTime,
+        doneMarkers,
+        pinnedShelfExpanded,
         inputShelfExpanded,
         idleShelfExpanded,
         workingShelfEnabled,
@@ -1065,6 +1076,8 @@ function ChatsContent() {
       selectedThreadKey,
       settledVisibleCount,
       layoutTime,
+      doneMarkers,
+      pinnedShelfExpanded,
       inputShelfExpanded,
       idleShelfExpanded,
       workingShelfEnabled,
@@ -1102,6 +1115,7 @@ function ChatsContent() {
       buildThreadListRowItems({
         ...layout,
         pendingTasks,
+        pinnedShelfExpanded,
         inputShelfExpanded,
         idleShelfExpanded,
         workingShelfExpanded,
@@ -1114,6 +1128,7 @@ function ChatsContent() {
     [
       layout,
       pendingTasks,
+      pinnedShelfExpanded,
       inputShelfExpanded,
       idleShelfExpanded,
       workingShelfExpanded,
@@ -1184,6 +1199,7 @@ function ChatsContent() {
   const bulkPlan = useMemo(
     () =>
       resolveBulkThreadActions({
+        doneMarkers,
         threads: selectedThreads,
         now,
         settlementEnvironmentIds,
@@ -1198,6 +1214,7 @@ function ChatsContent() {
         },
       }),
     [
+      doneMarkers,
       selectedThreads,
       now,
       settlementEnvironmentIds,
@@ -1331,6 +1348,7 @@ function ChatsContent() {
         // Only rows that show the query get it, so a new one does not render the others.
         searchQuery: searchMatch ? rowSearchQuery : "",
         threadSwipes: preferences.threadSwipes,
+        doneMarkers,
         titleQuery: searchQuery,
         rowLayout: threadRowLayout,
         selected: selectedThreadKey === `${environmentId}:${thread.id}`,
@@ -1360,6 +1378,7 @@ function ChatsContent() {
       searchQuery,
       threadRowLayout,
       preferences.threadSwipes,
+      doneMarkers,
       selectedThreadKey,
       selectionMode,
       selectedThreadKeys,
@@ -1369,8 +1388,10 @@ function ChatsContent() {
       syncingEnvironmentIds,
     ],
   );
+  const animateRowsUntil = useRef(0);
   const toggleShelf = useCallback((kind: keyof typeof SHELF_PREFERENCE) => {
     const key = SHELF_PREFERENCE[kind];
+    animateRowsUntil.current = performance.now() + SECTION_MOTION_WINDOW_MS;
     void savePreferences({ [key]: !readPreferences()[key] });
   }, []);
   const toggleProjectFolder = useCallback((folderKey: string) => {
@@ -1630,6 +1651,7 @@ function ChatsContent() {
           data: {
             section: entry.section,
             count: entry.count,
+            needsInput: entry.needsInput,
             expanded: entry.expanded,
             onToggle: () => toggleShelf(entry.section),
             sidebarPane: inSidebar,
@@ -1688,7 +1710,7 @@ function ChatsContent() {
       rows.itemCount !== next.length ||
       next.some((item, index) => !sameListItem(rows.getItem(index), item));
     const submit = () => {
-      if (changed) rows.replaceData(next);
+      if (changed) rows.replaceData(next, performance.now() < animateRowsUntil.current);
       submittedJumpOrder.current = jumpHintByKey ? [...jumpHintByKey.keys()] : null;
       if (includesThread) markFirstThreadRowsSubmitted();
     };

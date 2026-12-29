@@ -211,6 +211,7 @@ export interface Preferences {
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
   /** When `threadRowLayout` was last set here or by an agent; only newer agent sets apply. */
   readonly threadRowLayoutSetAt?: string;
+  readonly doneMarkersEnabled?: boolean;
   readonly workingShelfEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
   readonly foldBackgroundUpdates?: boolean;
@@ -224,6 +225,7 @@ export interface Preferences {
     readonly provider: ProviderInstanceId;
     readonly model: string;
   }>;
+  readonly threadListPinnedShelfExpanded?: boolean;
   readonly threadListInputShelfExpanded?: boolean;
   readonly threadListIdleShelfExpanded?: boolean;
   readonly threadListSettledShelfExpanded?: boolean;
@@ -348,6 +350,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadSwipes?: ThreadSwipePreferences;
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     threadRowLayoutSetAt?: string;
+    doneMarkersEnabled?: boolean;
     workingShelfEnabled?: boolean;
     boringSidebarEnabled?: boolean;
     foldBackgroundUpdates?: boolean;
@@ -356,6 +359,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
     modelFavorites?: Preferences["modelFavorites"];
+    threadListPinnedShelfExpanded?: boolean;
     threadListInputShelfExpanded?: boolean;
     threadListIdleShelfExpanded?: boolean;
     threadListSettledShelfExpanded?: boolean;
@@ -563,6 +567,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.threadRowLayoutSetAt === "string") {
     preferences.threadRowLayoutSetAt = parsed.threadRowLayoutSetAt;
   }
+  if (typeof parsed.doneMarkersEnabled === "boolean") {
+    preferences.doneMarkersEnabled = parsed.doneMarkersEnabled;
+  }
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;
   }
@@ -594,6 +601,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
         typeof favorite.model === "string" &&
         favorite.model.trim().length > 0,
     );
+  }
+  if (typeof parsed.threadListPinnedShelfExpanded === "boolean") {
+    preferences.threadListPinnedShelfExpanded = parsed.threadListPinnedShelfExpanded;
   }
   if (typeof parsed.threadListInputShelfExpanded === "boolean") {
     preferences.threadListInputShelfExpanded = parsed.threadListInputShelfExpanded;

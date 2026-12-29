@@ -231,7 +231,7 @@ export type SidebarListItem =
       readonly section: SidebarSection;
       /** The thread group this row lists under. */
       readonly group?: string;
-      /** A member of a collapsed group. It keeps its place in the order and draws no row. */
+      /** In a collapsed group or a collapsed Pinned. It keeps its place in the order and draws no row. */
       readonly hidden?: true;
     }
   | {
@@ -251,7 +251,9 @@ export function sidebarListItemId(item: SidebarListItem): string {
 /** Which sides of a section heading have a thread row. Headings in a row touch each other. */
 export function sidebarHeaderGaps(items: readonly SidebarListItem[], index: number) {
   const listed = (item: SidebarListItem) =>
-    item.kind !== "marker" || !item.marker.endsWith("placeholder");
+    item.kind === "marker"
+      ? !item.marker.endsWith("placeholder")
+      : !(item.kind === "thread" && item.hidden);
   const above = items.slice(0, index).findLast(listed);
   const below = items.slice(index + 1).find(listed);
   return {
