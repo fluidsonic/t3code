@@ -1021,6 +1021,7 @@ describe("pending mobile thread moves", () => {
             : item.type,
       ),
     ).toEqual([
+      "list-pinned-header",
       "list-group",
       "pin",
       "list-input-header",
@@ -1031,8 +1032,8 @@ describe("pending mobile thread moves", () => {
       "list-active-header",
       "idle",
     ]);
-    expect(items[2]).toMatchObject({ count: 3 });
-    expect(items[3]).toMatchObject({ heading: { section: "input" } });
+    expect(items[3]).toMatchObject({ count: 3 });
+    expect(items[4]).toMatchObject({ heading: { section: "input" } });
   });
 
   it("ignores legacy manual positions when sorting Idle", () => {

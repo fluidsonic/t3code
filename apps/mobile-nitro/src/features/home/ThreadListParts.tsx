@@ -42,6 +42,7 @@ import {
 import { chooseCustomSnooze } from "./threadListActions.ts";
 
 const SHELF_LABELS = {
+  pinned: msg({ context: "sidebar section" })`Pinned`,
   input: msg({ context: "sidebar section" })`Input needed`,
   active: msg({ context: "sidebar section" })`Idle`,
   working: msg({ context: "thread list section" })`Working`,
@@ -51,18 +52,20 @@ const SHELF_LABELS = {
 
 // apps/mobile's sidebar pane: an 8 pt list gutter plus 0.75 rem (10.5 pt) of row padding.
 const SIDEBAR_EDGE_INSET = 18.5;
-export const SHELF_MIN_HEIGHT = 36;
+export const SHELF_MIN_HEIGHT = 32;
 // Layout rounds to whole points, so a hairline at the bottom would vanish.
 const BAND_LINE_LAYOUT = { position: "absolute", left: 0, right: 0, height: 1 } as const;
 const BAND_TOP_LINE_LAYOUT = { ...BAND_LINE_LAYOUT, top: 0 } as const;
 const BAND_BOTTOM_LINE_LAYOUT = { ...BAND_LINE_LAYOUT, bottom: 0 } as const;
-const INPUT_COUNT_BACKGROUND = "#ea580c";
+const NEEDS_INPUT_BACKGROUND = "#ea580c";
 
 /** apps/mobile's ThreadListShelfHeader: a label, the shelf's count, and a disclosure chevron. */
 export function ShelfHeader(props: {
   readonly kind: keyof typeof SHELF_LABELS;
   readonly count: number;
   readonly expanded: boolean;
+  /** One of its threads waits on the user, so the count stands out. */
+  readonly needsInput?: boolean;
   readonly onToggle: () => void;
   /** On the split view's drawer surface, where apps/mobile uses the drawer's own roles. */
   readonly sidebarPane?: boolean;
@@ -97,9 +100,10 @@ export function ShelfHeader(props: {
         >
           {m(SHELF_LABELS[props.kind])}
         </Text>
-        {props.kind === "input" ? (
+        <View layout={{ flex: 1 }} />
+        {props.needsInput ? (
           <View
-            style={{ background: INPUT_COUNT_BACKGROUND, cornerRadius: 9 }}
+            style={{ background: NEEDS_INPUT_BACKGROUND, cornerRadius: 9 }}
             layout={{ minWidth: 18, height: 18, paddingHorizontal: 6, justifyContent: "center" }}
           >
             <Text fontSize={12} fontWeight="semibold" color="#ffffff">
@@ -111,7 +115,6 @@ export function ShelfHeader(props: {
             {String(props.count)}
           </Text>
         )}
-        <View layout={{ flex: 1 }} />
         <Icon
           name={props.expanded ? "chevron.down" : "chevron.right"}
           size={12}

@@ -48,7 +48,7 @@ function layout(
             ? 24 * scale
             : (item.marker.endsWith("placeholder") ? 0 : 32) * scale;
     const rect = { top, height, bottom: top + height, left: 0, right: 260, width: 260 };
-    top += height + (boundary || height === 0 ? 0 : 1);
+    top += height;
     return rect;
   });
   const activeIndex = items.findIndex((item) => sidebarListItemId(item) === active);
@@ -361,12 +361,12 @@ describe("sidebar drag projection", () => {
       sidebarMarkerId("pinned-header"),
     );
     expect(result.get(sidebarMarkerId("pinned-header"))).toEqual(stationary);
-    expect(result.get("p1")).toEqual({ ...stationary, y: 83 });
+    expect(result.get("p1")).toEqual({ ...stationary, y: 82 });
     expect(result.get(sidebarMarkerId("pinned-divider"))).toEqual(stationary);
     expect(result.get("a1")).toEqual(stationary);
   });
 
-  it.each([["a1", -83, 0]] as const)(
+  it.each([["a1", -82, 0]] as const)(
     "opens the active pointer slot over %s without adding an empty pinned row",
     (over, a1Offset, a2Offset) => {
       const items = [
@@ -380,7 +380,7 @@ describe("sidebar drag projection", () => {
       ];
       const result = preview({ items, settledOrder: [], settledExpanded: true }, "p", over);
       expect(result.get(sidebarMarkerId("pinned-header"))).toEqual(stationary);
-      expect(result.get(sidebarMarkerId("pinned-divider"))?.y).toBe(-83);
+      expect(result.get(sidebarMarkerId("pinned-divider"))?.y).toBe(-82);
       expect(result.get("a1")?.y).toBe(a1Offset);
       expect(result.get("a2")?.y).toBe(a2Offset);
       expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(0);
@@ -404,10 +404,10 @@ describe("sidebar drag projection", () => {
     );
     expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(-46);
     expect(result.get("s1")?.y).toBe(-46);
-    expect(result.get("s2")?.y).toBe(-9);
+    expect(result.get("s2")?.y).toBe(-10);
   });
 
-  it.each([["a1", 83]] as const)(
+  it.each([["a1", 82]] as const)(
     "reserves a full card at the pointer slot over %s when a slim row enters Active",
     (over, firstOffset) => {
       const items = [
@@ -421,8 +421,8 @@ describe("sidebar drag projection", () => {
       ];
       const result = preview({ items, settledOrder: [], settledExpanded: true }, "s", over);
       expect(result.get("a1")?.y).toBe(firstOffset);
-      expect(result.get("a2")?.y).toBe(83);
-      expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(83);
+      expect(result.get("a2")?.y).toBe(82);
+      expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(82);
     },
   );
 
@@ -469,7 +469,7 @@ describe("sidebar drag projection", () => {
       });
       const a2 = items.findIndex((item) => sidebarListItemId(item) === "a2");
       const args = { ...mounted, rects, activeIndex: a2 - 1, overIndex: a2 };
-      expect(strategy({ ...args, index: a2 })?.y).toBe(-83);
+      expect(strategy({ ...args, index: a2 })?.y).toBe(-82);
       for (const id of [sidebarMarkerId("settled-header"), "s1", "heading"]) {
         expect(
           strategy({ ...args, index: items.findIndex((item) => sidebarListItemId(item) === id) }),
@@ -487,11 +487,11 @@ describe("sidebar drag projection", () => {
     const args = layout(pinned, "p1", "p1");
     expect(strategy({ ...args, index: 2 })?.y).toBe(0);
     const moved = strategy({ ...args, index: 2, overIndex: 4 });
-    expect(moved?.y).toBe(-83);
+    expect(moved?.y).toBe(-82);
     // A row that keeps its offset keeps its transform object, so the row does not render again.
     expect(strategy({ ...args, index: 2, overIndex: 2 })).toBe(moved);
     const smaller = layout(pinned, "p1", "a1", 0.75);
-    expect(strategy({ ...smaller, index: 2 })?.y).toBe(-62.5);
+    expect(strategy({ ...smaller, index: 2 })?.y).toBe(-61.5);
   });
 
   it("keeps a group heading with its members while a thread or the group moves", () => {
@@ -508,7 +508,7 @@ describe("sidebar drag projection", () => {
     const input = { items, settledOrder: [], settledExpanded: true };
     // The card drops between the members: the heading and the first member close its gap.
     const joined = preview(input, "a", "g1");
-    expect(["heading", "g1", "g2"].map((id) => joined.get(id)?.y)).toEqual([-83, -83, 0]);
+    expect(["heading", "g1", "g2"].map((id) => joined.get(id)?.y)).toEqual([-82, -82, 0]);
     // Idle sorts itself, so only Pinned moves a group. The heading drags both members above the card.
     const blocked = preview(input, "heading", "a");
     expect(["a", "g1", "g2"].map((id) => blocked.get(id)?.y ?? 0)).toEqual([0, 0, 0]);
@@ -523,7 +523,7 @@ describe("sidebar drag projection", () => {
       marker("settled-placeholder"),
     ];
     const lifted = preview({ ...input, items: pinnedItems }, "heading", "a");
-    expect(["a", "g1", "g2"].map((id) => lifted.get(id)?.y)).toEqual([111, -83, -83]);
+    expect(["a", "g1", "g2"].map((id) => lifted.get(id)?.y)).toEqual([108, -82, -82]);
   });
 
   // regression: #52953 a group drag counted an empty shelf's hint and lifted the bottom shelves

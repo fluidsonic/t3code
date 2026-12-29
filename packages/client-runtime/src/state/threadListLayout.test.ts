@@ -126,6 +126,7 @@ describe("buildThreadListItems", () => {
       settledShelfExpanded: false,
     });
     expect(rows.map((row) => (row.type === "list-thread" ? row.item.thread.id : row.key))).toEqual([
+      "list-pinned-header",
       "list-group:pinned:p",
       pinned!.id,
       "list-input-header",
@@ -169,6 +170,59 @@ describe("buildThreadListItems", () => {
     ]);
     expect(rowsOf(idle, false)).toEqual(["list-active-header:2:false", idle[1]!.id]);
     expect(rowsOf(idle, true)).toHaveLength(2);
+  });
+
+  it("shows a finished thread's time in place of Done when Done markers are off", () => {
+    const finished = {
+      ...pinned!,
+      runtime: null,
+      lastVisitedAt: "2026-05-31T00:00:00.000Z",
+      latestRun: { ...pinned!.latestRun!, status: "completed" as const, completedAt: NOW },
+    };
+    const timeLabel = (doneMarkers: boolean) => {
+      const layout = buildThreadListItems({
+        threads: [finished],
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+        doneMarkers,
+      });
+      const rows = buildThreadListRowItems({ ...layout, pendingTasks: [] });
+      return rows.flatMap((row) => (row.type === "list-thread" ? [row.timeLabel] : []))[0];
+    };
+    expect(timeLabel(true)).toBe("");
+    expect(timeLabel(false)).not.toBe("");
+  });
+
+  it("collapses Pinned to the open thread and marks it when a pinned thread needs input", () => {
+    const pins = ["pin-1", "pin-2"].map((id) => ({
+      ...pinned!,
+      id: ThreadId.make(id),
+      pinnedAt: NOW,
+      group: null,
+    }));
+    const rowsOf = (threads: typeof pins, pinnedShelfExpanded: boolean) => {
+      const layout = buildThreadListItems({
+        threads,
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+        selectedThreadKey: `${pins[1]!.environmentId}:${pins[1]!.id}`,
+        pinnedShelfExpanded,
+      });
+      return buildThreadListRowItems({ ...layout, pendingTasks: [], pinnedShelfExpanded });
+    };
+
+    expect(rowsOf(pins, true)).toHaveLength(3);
+    const [header, ...rows] = rowsOf([{ ...pins[0]!, hasPendingApprovals: true }, pins[1]!], false);
+    expect(header).toMatchObject({
+      section: "pinned",
+      count: 2,
+      expanded: false,
+      needsInput: true,
+    });
+    expect(rows).toMatchObject([{ item: { thread: { id: pins[1]!.id } } }]);
+    expect(rowsOf(pins, false)[0]).toMatchObject({ needsInput: false });
   });
 
   it("lays out collapsible group headings and shares snooze wake labels", () => {

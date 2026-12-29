@@ -454,6 +454,7 @@ export function ThreadRowsScreen() {
                       searchQuery: "",
                       titleQuery: "",
                       rowLayout,
+                      doneMarkers: preferences.doneMarkersEnabled,
                       selected,
                     },
                   },

@@ -142,6 +142,15 @@ export function GeneralScreen() {
           onChange={(workingShelfEnabled) => void savePreferences({ workingShelfEnabled })}
         />
       </GroupedSection>
+      <GroupedSection
+        footer={m(msg("Mark a thread Done in the list when it finishes after you last opened it."))}
+      >
+        <ToggleRow
+          title={m(msg("Done markers"))}
+          value={preferences.doneMarkersEnabled}
+          onChange={(doneMarkersEnabled) => void savePreferences({ doneMarkersEnabled })}
+        />
+      </GroupedSection>
       <GroupedSection title={m(msg("New threads"))}>
         <ToggleRow
           title={m(msg("Use last project"))}
