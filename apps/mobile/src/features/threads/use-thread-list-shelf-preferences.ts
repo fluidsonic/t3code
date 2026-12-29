@@ -6,11 +6,14 @@ import { useMemo } from "react";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { fadeInNewThreadListRows } from "./ThreadListRowReveal";
 
 export function useThreadListShelfPreferences() {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const loaded = AsyncResult.isSuccess(preferencesResult);
+  const pinnedShelfExpanded =
+    !loaded || preferencesResult.value.threadListPinnedShelfExpanded !== false;
   const inputShelfExpanded =
     !loaded || preferencesResult.value.threadListInputShelfExpanded !== false;
   const idleShelfExpanded =
@@ -34,8 +37,18 @@ export function useThreadListShelfPreferences() {
   const toggledGroupKeys = useMemo(() => new Set(toggledGroups ?? []), [toggledGroups]);
 
   // Transforms read optimistic state so same-frame presses toggle twice.
+  const togglePinnedShelf = () => {
+    if (!loaded) return;
+    fadeInNewThreadListRows();
+    void savePreferences({
+      transform: (current) => ({
+        threadListPinnedShelfExpanded: current.threadListPinnedShelfExpanded === false,
+      }),
+    });
+  };
   const toggleInputShelf = () => {
     if (!loaded) return;
+    fadeInNewThreadListRows();
     void savePreferences({
       transform: (current) => ({
         threadListInputShelfExpanded: current.threadListInputShelfExpanded === false,
@@ -44,6 +57,7 @@ export function useThreadListShelfPreferences() {
   };
   const toggleIdleShelf = () => {
     if (!loaded) return;
+    fadeInNewThreadListRows();
     void savePreferences({
       transform: (current) => ({
         threadListIdleShelfExpanded: current.threadListIdleShelfExpanded === false,
@@ -52,6 +66,7 @@ export function useThreadListShelfPreferences() {
   };
   const toggleSnoozedShelf = () => {
     if (!loaded) return;
+    fadeInNewThreadListRows();
     void savePreferences({
       transform: (current) => ({
         threadListSnoozedShelfExpanded: current.threadListSnoozedShelfExpanded !== true,
@@ -60,6 +75,7 @@ export function useThreadListShelfPreferences() {
   };
   const toggleSettledShelf = () => {
     if (!loaded) return;
+    fadeInNewThreadListRows();
     void savePreferences({
       transform: (current) => ({
         threadListSettledShelfExpanded: current.threadListSettledShelfExpanded !== true,
@@ -68,6 +84,7 @@ export function useThreadListShelfPreferences() {
   };
   const toggleWorkingShelf = () => {
     if (!loaded) return;
+    fadeInNewThreadListRows();
     void savePreferences({
       transform: (current) => ({
         threadListWorkingShelfExpanded: current.threadListWorkingShelfExpanded !== true,
@@ -100,6 +117,7 @@ export function useThreadListShelfPreferences() {
 
   return {
     loaded,
+    pinnedShelfExpanded,
     inputShelfExpanded,
     idleShelfExpanded,
     settledShelfExpanded,
@@ -110,6 +128,7 @@ export function useThreadListShelfPreferences() {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
+    togglePinnedShelf,
     toggleInputShelf,
     toggleIdleShelf,
     toggleSettledShelf,

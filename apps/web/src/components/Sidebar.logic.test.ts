@@ -560,6 +560,15 @@ describe("Working shelf (beta)", () => {
       row("s1", "settled"),
     ];
 
+    it("pins above the threads a collapsed Pinned hides", () => {
+      const collapsed = items.map((item) =>
+        item.kind === "thread" && item.key === "p1" ? { ...item, hidden: true as const } : item,
+      );
+      expect(
+        resolveSidebarDropTarget(collapsed, "a1", "sidebar-marker-pinned-header"),
+      ).toMatchObject({ section: "pinned", pinnedOrder: ["a1", "p1"] });
+    });
+
     it("never drops into the Working shelf, and keeps it out of the inbox order", () => {
       expect(resolveSidebarDropTarget(items, "a1", "w1")).toBeNull();
       expect(resolveSidebarDropTarget(items, "p1", "a2")).toMatchObject({

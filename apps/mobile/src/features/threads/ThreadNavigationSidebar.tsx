@@ -95,7 +95,8 @@ import { useThreadListActions } from "../home/useThreadListActions";
 import { useFabScroll } from "../home/FabScrollContext";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { WorkspaceSidebarColumn } from "../layout/workspace/WorkspaceSidebarColumn";
-import { useThreadRowLayout, useThreadSwipes } from "./thread-row-layout";
+import { useDoneMarkersEnabled, useThreadRowLayout, useThreadSwipes } from "./thread-row-layout";
+import { ThreadListRowReveal } from "./ThreadListRowReveal";
 import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
@@ -174,6 +175,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const [searchActive, setSearchActive] = useState(false);
   const rowLayout = useThreadRowLayout();
   const threadSwipes = useThreadSwipes();
+  const doneMarkers = useDoneMarkersEnabled();
   const messages = useMessages();
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const { themeVariables: materialTheme } = useAppearancePreferences();
@@ -322,6 +324,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     setSettledVisibleCount((count) => count + THREAD_LIST_SETTLED_PAGE_COUNT);
   const {
     loaded: shelfPreferencesLoaded,
+    pinnedShelfExpanded,
     inputShelfExpanded,
     idleShelfExpanded,
     settledShelfExpanded,
@@ -332,6 +335,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
+    togglePinnedShelf,
     toggleInputShelf,
     toggleIdleShelf,
     toggleSettledShelf,
@@ -339,6 +343,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggleWorkingShelf,
     toggleProjectFolder,
   } = useThreadListShelfPreferences();
+  const sectionToggles = {
+    pinned: togglePinnedShelf,
+    input: toggleInputShelf,
+    active: toggleIdleShelf,
+  };
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(launchingThreads);
   const {
@@ -418,6 +427,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     now,
     pendingOrder,
     shelfPreferencesLoaded,
+    doneMarkers,
+    pinnedShelfExpanded,
     inputShelfExpanded,
     idleShelfExpanded,
     workingShelfEnabled,
@@ -583,12 +594,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const renderListItem = ({ item }: { readonly item: SidebarListItem }) => {
     // Pending rows place their own hint, below the section divider they may start with.
     const jumpHint = item.type === "list-pending" ? undefined : jumpHintByKey?.get(item.key);
-    // Always a fragment, so the hint coming and going never remounts the row under it.
+    // Always the same parent, so the hint coming and going never remounts the row under it.
     return (
-      <>
+      <ThreadListRowReveal rowKey={item.key}>
         {renderListRow(item)}
         {jumpHint ? <ThreadJumpHintBadge label={jumpHint} /> : null}
-      </>
+      </ThreadListRowReveal>
     );
   };
   const renderListRow = (item: SidebarListItem) => {
@@ -769,7 +780,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             count={item.count}
             disabled={item.disabled}
             expanded={item.expanded}
-            onToggle={item.section === "input" ? toggleInputShelf : toggleIdleShelf}
+            needsInput={item.needsInput}
+            onToggle={sectionToggles[item.section]}
             pane="sidebar"
             section={item.section}
           />

@@ -84,10 +84,13 @@ import {
   type TextLayoutEvent,
 } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 
 import type { ThreadListProvider } from "../../state/thread-list-environments";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { useDoneMarkersEnabled } from "./thread-row-layout";
+import { THREAD_LIST_MOTION_MS } from "./threadListAnimations";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ThreadGroupIcon } from "./ThreadGroupEditSheet";
@@ -486,6 +489,8 @@ type ThreadListShelfHeaderProps = {
   readonly count: number;
   readonly disabled?: boolean;
   readonly expanded: boolean;
+  /** One of its threads waits on the user, so the count stands out. */
+  readonly needsInput?: boolean;
   readonly onToggle: () => void;
   readonly pane?: "screen" | "sidebar";
 };
@@ -493,6 +498,27 @@ type ThreadListShelfHeaderProps = {
 const TRIAGE_MENU_ACTION_IDS = new Set(["select", "settle", "snooze", "unsettle", "unsnooze"]);
 
 const SHELF_COPY = {
+  pinned: {
+    label: msg({ context: "sidebar section" })`Pinned`,
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} pinned thread`,
+          other: part`${{ count }} pinned threads`,
+        },
+      )}`,
+    needsInput: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} pinned thread, needs input`,
+          other: part`${{ count }} pinned threads, some need input`,
+        },
+      )}`,
+    collapse: msg("Collapses the pinned threads."),
+    expand: msg("Expands the pinned threads."),
+  },
   input: {
     label: msg({ context: "sidebar section" })`Input needed`,
     count: ({ count }: { count: number }) =>
@@ -570,14 +596,18 @@ function ThreadListShelfHeader(
   return (
     <Pressable
       accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
-      accessibilityLabel={m(copy.count({ count: props.count }))}
+      accessibilityLabel={m(
+        (props.needsInput && "needsInput" in copy ? copy.needsInput : copy.count)({
+          count: props.count,
+        }),
+      )}
       accessibilityRole="button"
       accessibilityState={{
         disabled: props.disabled,
         expanded: props.expanded,
       }}
       className={cn(
-        "min-h-[36px] flex-row items-center gap-2",
+        "min-h-8 flex-row items-center gap-2",
         sidebarPane
           ? "border-drawer-foreground/[0.14] bg-drawer-foreground/[0.09]"
           : "border-foreground/[0.14] bg-foreground/[0.09] px-5",
@@ -598,7 +628,8 @@ function ThreadListShelfHeader(
       <Text className={cn("shrink text-sm font-t3-semibold", textClassName)} numberOfLines={1}>
         {m(copy.label)}
       </Text>
-      {props.kind === "input" ? (
+      <View className="flex-1" />
+      {props.needsInput ? (
         <View className="min-w-5 items-center rounded-full bg-orange-600 px-1.5">
           <Text className="text-2xs font-t3-bold tabular-nums text-white">{props.count}</Text>
         </View>
@@ -607,24 +638,42 @@ function ThreadListShelfHeader(
           {props.count}
         </Text>
       )}
-      <View className="flex-1" />
+      {/* Keyed, so a header view the list reuses for another section does not turn its chevron. */}
+      <ShelfChevron key={props.kind} expanded={props.expanded} sidebarPane={sidebarPane} />
+    </Pressable>
+  );
+}
+
+function ShelfChevron(props: { readonly expanded: boolean; readonly sidebarPane: boolean }) {
+  const angle = props.expanded ? 0 : -90;
+  const style = useAnimatedStyle(() => ({
+    transform: [
+      {
+        rotate: withTiming(`${angle}deg`, {
+          duration: THREAD_LIST_MOTION_MS,
+          reduceMotion: ReduceMotion.System,
+        }),
+      },
+    ],
+  }));
+  return (
+    <Reanimated.View style={style}>
       <SymbolView
         name="chevron.down"
         size={12}
         tintColorClassName={
-          sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
+          props.sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
         }
         type="monochrome"
-        style={{ transform: [{ rotate: props.expanded ? "0deg" : "-90deg" }] }}
       />
-    </Pressable>
+    </Reanimated.View>
   );
 }
 
 export const ThreadListSectionHeader = memo(function ThreadListSectionHeader({
   section,
   ...props
-}: ThreadListShelfHeaderProps & { readonly section: "input" | "active" }) {
+}: ThreadListShelfHeaderProps & { readonly section: "pinned" | "input" | "active" }) {
   return <ThreadListShelfHeader {...props} kind={section} />;
 });
 
@@ -1676,7 +1725,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
 
   const rawStatus = resolveThreadListStatus(thread);
   const status = resolveThreadListRowStatus(thread);
-  const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
+  const doneMarkers = useDoneMarkersEnabled();
+  const isUnread = doneMarkers && status === "ready" && threadHasUnseenCompletion(thread);
   const showsWoke = status === "ready" && props.wokeAt !== null;
   const liveSyncing = useAtomValue(staleThreadRowEnvironmentIdsAtom, (ids) =>
     ids.has(thread.environmentId),
@@ -1995,7 +2045,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       ...(grouped ? [{ id: "group:remove", title: gt`Remove from group`, image: "minus" }] : []),
     ];
   }, [gt, props.canGroupThreads, props.threadGroups, thread.group]);
-  const canMarkUnread = canMarkThreadUnread(thread);
+  const canMarkUnread = doneMarkers && canMarkThreadUnread(thread);
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
       ...(canMarkUnread
@@ -2358,6 +2408,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     thread,
     canOperateThread,
     props.pinningSupported,
+    doneMarkers,
   );
   function swipeButton(id: typeof buttons.primary) {
     if (id === null) return null;

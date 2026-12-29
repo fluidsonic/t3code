@@ -34,6 +34,43 @@ describe("sidebar list motion", () => {
     motion.dispose();
   });
 
+  it("animates a section of any length, and only the rows on screen", async () => {
+    await using screen = await render(null);
+    const viewport = document.createElement("div");
+    viewport.dataset.slot = "scroll-area-viewport";
+    viewport.style.cssText = "height: 300px; overflow: auto; overflow-anchor: none";
+    const list = document.createElement("ul");
+    list.style.position = "relative";
+    const row = () => {
+      const node = document.createElement("li");
+      node.style.height = "40px";
+      return node;
+    };
+    const header = row();
+    const below = row();
+    const section = Array.from({ length: 200 }, row);
+    list.append(header, below);
+    viewport.append(list);
+    screen.container.append(viewport);
+    const motion = createSidebarListMotion(list);
+    motion.update(false);
+
+    header.after(...section);
+    motion.update(true, "section");
+
+    expect(header.getAnimations()).toHaveLength(0);
+    expect(section[0]!.getAnimations()).toHaveLength(1);
+    expect(below.getAnimations()).toHaveLength(1);
+    expect(list.getAnimations({ subtree: true }).length).toBeLessThan(20);
+
+    for (const node of section) node.remove();
+    motion.update(true, "section");
+    // The rows that left fade out in place of the ones removed.
+    expect(list.querySelectorAll("[aria-hidden]").length).toBeGreaterThan(0);
+    expect(list.querySelectorAll("[aria-hidden]").length).toBeLessThan(20);
+    motion.dispose();
+  });
+
   it("animates only rows whose move passes the viewport", async () => {
     await using screen = await render(null);
     const viewport = document.createElement("div");

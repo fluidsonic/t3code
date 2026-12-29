@@ -30,6 +30,15 @@ export function useThreadRowLayout() {
   );
 }
 
+/** Whether finished threads the user has not opened show Done. */
+export function useDoneMarkersEnabled() {
+  return useAtomValue(
+    mobilePreferencesAtom,
+    (preferences) =>
+      !AsyncResult.isSuccess(preferences) || preferences.value.doneMarkersEnabled !== false,
+  );
+}
+
 export function useThreadSwipes() {
   return useAtomValue(mobilePreferencesAtom, (preferences) =>
     AsyncResult.isSuccess(preferences)

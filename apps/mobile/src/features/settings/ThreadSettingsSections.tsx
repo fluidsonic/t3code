@@ -28,6 +28,7 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
+import { useDoneMarkersEnabled } from "../threads/thread-row-layout";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -319,6 +320,7 @@ export function SidebarSettings() {
     AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled !== false;
   const boringSidebarEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarEnabled === true;
+  const doneMarkersEnabled = useDoneMarkersEnabled();
 
   return (
     <View className="gap-3">
@@ -347,6 +349,19 @@ export function SidebarSettings() {
       </SettingsSection>
       <Text className="px-2 text-sm text-foreground-muted">
         {gt`Organize threads into project folders, similar to ${{ claudeCode: "Claude Code" }} and ${{ codex: "Codex" }}.`}
+      </Text>
+      <SettingsSection>
+        <SettingsSwitchRow
+          icon="checkmark.circle"
+          label={gt`Done markers`}
+          value={doneMarkersEnabled}
+          onValueChange={(value) => {
+            void savePreferences({ doneMarkersEnabled: value });
+          }}
+        />
+      </SettingsSection>
+      <Text className="px-2 text-sm text-foreground-muted">
+        {gt`Mark a thread Done in the list when it finishes after you last opened it.`}
       </Text>
     </View>
   );

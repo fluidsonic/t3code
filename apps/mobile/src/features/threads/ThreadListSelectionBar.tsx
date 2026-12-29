@@ -46,6 +46,7 @@ import {
   type HardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
+import { useDoneMarkersEnabled } from "./thread-row-layout";
 
 export interface BulkThreadListHandlers {
   readonly settleThreads: (threads: ReadonlyArray<EnvironmentThreadShell>) => Promise<number>;
@@ -128,7 +129,9 @@ export function useThreadListSelection(input: {
     onSelectionChange((current) => pruneThreadSelection(current, visibleKeySet));
   }, [active, effectiveSelection, onSelectionChange, selection, visibleKeySet]);
 
+  const doneMarkers = useDoneMarkersEnabled();
   const plan = resolveBulkThreadActions({
+    doneMarkers,
     threads: selectedThreads,
     now: input.now,
     settlementEnvironmentIds: input.listEnvironments.settlementEnvironmentIds,

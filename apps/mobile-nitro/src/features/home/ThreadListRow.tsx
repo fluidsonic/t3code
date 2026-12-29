@@ -116,7 +116,7 @@ import {
 } from "./ThreadRowLines.tsx";
 
 // apps/mobile's ThreadListRow (features/threads/thread-list-items.tsx) and its metrics: body
-// text 16/23, label text 13/17, a 20 pt project icon, 20/10 row padding.
+// text 16/23, label text 13/17, a 20 pt project icon, 20/8 row padding.
 const TITLE_LINE_HEIGHT = 23;
 const METADATA_LINE_HEIGHT = 17;
 const PROJECT_ICON_SIZE = 20;
@@ -125,8 +125,8 @@ const TITLE_INSET = PROJECT_ICON_SIZE + 8;
 const CARD_CONTAINER_LAYOUT = {
   paddingLeft: 20,
   paddingRight: 20,
-  paddingTop: 10,
-  paddingBottom: 10,
+  paddingTop: 8,
+  paddingBottom: 8,
 } as const;
 const SLIM_CONTAINER_LAYOUT = {
   minHeight: 44,
@@ -402,6 +402,8 @@ export interface ThreadRowContext {
   readonly titleQuery: string;
   readonly rowLayout: SidebarRowLayout;
   readonly threadSwipes: ThreadSwipePreferences;
+  /** Whether a finished thread the user has not opened shows Done. */
+  readonly doneMarkers: boolean;
   readonly selected: boolean;
   readonly selectionMode: boolean;
   readonly multiSelected: boolean;
@@ -583,10 +585,10 @@ type StatusThread = Parameters<typeof resolveThreadListRowStatus>[0] &
 function threadCardStatus(
   thread: StatusThread,
   wokeAt: string | null,
-  { selected, syncing = false, multiSelected }: CardContext,
+  { selected, syncing = false, multiSelected, doneMarkers }: CardContext,
 ) {
   const status = resolveThreadListRowStatus(thread);
-  const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
+  const isUnread = doneMarkers && status === "ready" && threadHasUnseenCompletion(thread);
   const showsWoke = status === "ready" && wokeAt !== null;
   const busy = status === "preparing" || status === "working" || status === "waiting";
   const recede = shouldRecedeThreadListRow({
@@ -733,6 +735,7 @@ type CardContext = Pick<
   | "searchQuery"
   | "titleQuery"
   | "rowLayout"
+  | "doneMarkers"
   | "selected"
   | "syncing"
 > & { readonly multiSelected?: boolean };
@@ -1527,6 +1530,7 @@ function ThreadListRowView(props: ThreadRowData) {
         thread,
         canOperate,
         context.pinningSupported,
+        context.doneMarkers,
       );
   const canSwipe =
     (customButtons?.primary !== null || customButtons.secondary !== null) &&
@@ -2070,7 +2074,7 @@ function threadRowMenu(input: {
       ]
     : [];
   const secondaryMeta: RowMenuAction[] = [
-    ...(canMarkThreadUnread(thread)
+    ...(context.doneMarkers && canMarkThreadUnread(thread)
       ? [{ id: "mark-unread", title: m(msg("Mark unread")), image: "envelope.badge" }]
       : []),
     ...(context.titleRegenerationSupported

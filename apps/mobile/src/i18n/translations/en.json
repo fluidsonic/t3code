@@ -8082,5 +8082,12 @@
   "3bc863e1b606f92e": "Paste JSON",
   "4f26000ee62837ed": "Idle",
   "00806ec9aadefaff": "Input needed",
-  "9c95c3b0210d8603": "Show working and monitoring threads in a separate section. Threads that need your input appear above Idle."
+  "9c95c3b0210d8603": "Show working and monitoring threads in a separate section. Threads that need your input appear above Idle.",
+  "abcd154d1e268700": "Mark a thread Done in the list when it finishes after you last opened it.",
+  "15f5272b95ab2d94": "Done markers",
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " pinned thread"], "other": [["count"], " pinned threads"] }]],
+  "a76f035a9c548edf": [["count", "plural", { "one": [["count"], " pinned thread, needs input"], "other": [["count"], " pinned threads, some need input"] }]],
+  "fba35dcd2aeebbfe": "Collapses the pinned threads.",
+  "6aee314692865189": "Expands the pinned threads.",
+  "1c8202dc72ed807c": "Pinned"
 }

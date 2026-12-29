@@ -8588,5 +8588,12 @@
   "3bc863e1b606f92e": "Coller le JSON",
   "4f26000ee62837ed": "Inactifs",
   "00806ec9aadefaff": "Réponse requise",
-  "9c95c3b0210d8603": "Afficher les fils en cours et en surveillance dans une section distincte. Les fils qui attendent votre réponse apparaissent au-dessus de « Inactifs »."
+  "9c95c3b0210d8603": "Afficher les fils en cours et en surveillance dans une section distincte. Les fils qui attendent votre réponse apparaissent au-dessus de « Inactifs ».",
+  "abcd154d1e268700": "Marque un fil comme Terminée dans la liste quand il se termine après ta dernière ouverture.",
+  "15f5272b95ab2d94": "Marques Terminée",
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " fil épinglé"], "other": [["count"], " fils épinglés"] }]],
+  "a76f035a9c548edf": [["count", "plural", { "one": [["count"], " fil épinglé, attend ta réponse"], "other": [["count"], " fils épinglés, certains attendent ta réponse"] }]],
+  "fba35dcd2aeebbfe": "Réduit les fils épinglés.",
+  "6aee314692865189": "Développe les fils épinglés.",
+  "1c8202dc72ed807c": "Épinglés"
 }
