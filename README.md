@@ -6,6 +6,8 @@
 - `fork/10.1-<name>` is stacked on `fork/10-*`; `fork/20-<name>` is based on upstream `main`.
 - `fork/01-upstream-fixes` carries fixes for upstream `main` breaking our checks; it drops itself once upstream has them.
 - Add a topic by pushing a branch with that name; remove it by deleting the branch.
+- Related topics share one branch, one commit per change, so they stop conflicting with each other on
+  every sync. Add a change to the branch it belongs to before you start a new one.
 - Any other `fork/` name stops `review` and the sync until it is renamed. Park unfinished work as `hold/<name>`.
 
 ```sh
@@ -70,11 +72,22 @@ of `~/Documents/t3-code-fork` at the integration state just before that merge, c
 
 Act on an item once its condition holds, then remove it here.
 
-- fork/67-pr-59419 × fork/61-agent-send-queues: the merge conflicts in
+- Next release after 29 Dec 2026: 19 branches became 8 without a change in what they build, so
+  `review` lists all their commits as "(new)" and the old names as "deleted". The one new change is
+  "Pinned collapses under its own heading, sections animate, rows are tighter"
+  (fork/71-thread-list). Leave the rest out of the notes. Merged:
+  fork/13-codex-fixes (13, 17), fork/20-web-tweaks (20, 24, 50), fork/22-browser (22, 23, 73),
+  fork/26-thread-groups (26, 27), fork/40-claude (40, 60), fork/61-agent-thread-tools (12, 61, 62),
+  fork/68-turns-resume (68, 70), fork/71-thread-list (65, 71).
+  The first sync can hit conflicts rerere hasn't seen in this form. In the translation catalogs and
+  `docs/user/thread-sidebar.md`, keep both sides. In `agentContextBudget.json`, add up what each
+  branch adds to upstream's value.
+
+- fork/67-pr-59419 × fork/61-agent-thread-tools: the merge conflicts in
   `apps/server/src/mcp/OrchestratorMcpService.ts` (task status result). Keep both: fork/61's
   `const heldRuns = heldQueuedRunCount(childControls.runs);` and the PR's `const startHold = …`.
   rerere has it recorded; if either side moves those lines, resolve it the same way.
 - pingdotgg/t3code#63524 (host updates wait for running threads; replaces the closed #56746): if it
   merges, it treats threads waiting on an approval as blocking the restart and says a restart cancels
-  their question, which is wrong with fork/68-restart-approvals, where those threads resume and ask
+  their question, which is wrong with fork/68-turns-resume, where those threads resume and ask
   for the approval again. Count them as resumable again in fork/68.
