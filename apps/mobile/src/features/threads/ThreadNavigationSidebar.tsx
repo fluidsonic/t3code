@@ -104,6 +104,7 @@ import {
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
+  ThreadListSectionHeader,
   ThreadListWorkingShelfHeader,
 } from "./thread-list-items";
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
@@ -321,6 +322,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     setSettledVisibleCount((count) => count + THREAD_LIST_SETTLED_PAGE_COUNT);
   const {
     loaded: shelfPreferencesLoaded,
+    inputShelfExpanded,
+    idleShelfExpanded,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,
@@ -329,6 +332,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
+    toggleInputShelf,
+    toggleIdleShelf,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
@@ -360,7 +365,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     pinningEnvironmentIds,
     autoSettleOptOutEnvironmentIds,
     pinReorderEnvironmentIds,
-    activeReorderEnvironmentIds,
     titleRegenerationEnvironmentIds,
   } = listEnvironments;
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
@@ -409,12 +413,13 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       : { environmentLabelById: searchEnvironmentLabelById }),
     settlementEnvironmentIds,
     pinReorderEnvironmentIds,
-    activeReorderEnvironmentIds,
     queuedThreadKeys,
     settledLimit: settledVisibleCount,
     now,
     pendingOrder,
     shelfPreferencesLoaded,
+    inputShelfExpanded,
+    idleShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
@@ -660,7 +665,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             threadGroups={listedThreadGroups}
             hasQueuedMessages={item.hasQueuedMessages}
             snoozed={item.item.snoozed}
-            pinned={item.item.pinned}
             wokeAt={item.item.wokeAt}
             snoozePresetMinute={snoozePresetMinute}
             resolvedSnoozePresets={resolvedSnoozePresets.get(thread.environmentId)}
@@ -759,6 +763,17 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           onToggleShowAll: toggleProjectFolderShowAll,
           pane: "sidebar",
         });
+      case "list-section-header":
+        return (
+          <ThreadListSectionHeader
+            count={item.count}
+            disabled={item.disabled}
+            expanded={item.expanded}
+            onToggle={item.section === "input" ? toggleInputShelf : toggleIdleShelf}
+            pane="sidebar"
+            section={item.section}
+          />
+        );
       case "list-working-shelf":
         return (
           <ThreadListWorkingShelfHeader
