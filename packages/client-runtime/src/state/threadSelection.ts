@@ -152,6 +152,8 @@ export function resolveBulkThreadActions(input: {
   readonly canOperateEnvironment: (environmentId: EnvironmentId) => boolean;
   readonly isTriageAllowed: (environmentId: EnvironmentId) => boolean;
   readonly queuedThreadKeys?: ReadonlySet<string>;
+  /** False leaves Mark unread out, since the list then shows no Done. */
+  readonly doneMarkers?: boolean;
 }): BulkThreadActionsPlan {
   const settle: EnvironmentThreadShell[] = [];
   const unsettle: EnvironmentThreadShell[] = [];
@@ -193,7 +195,7 @@ export function resolveBulkThreadActions(input: {
     if (canOperate && titleRegenSupported && thread.titleRegeneration == null) {
       regenerateTitle.push(thread);
     }
-    if (canOperate && canMarkThreadUnread(thread)) {
+    if (canOperate && input.doneMarkers !== false && canMarkThreadUnread(thread)) {
       markUnread.push(thread);
     }
     if (canOperate && threadRuntimeCanArchive(thread.runtime)) {

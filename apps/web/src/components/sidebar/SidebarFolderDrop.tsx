@@ -97,7 +97,8 @@ export function SidebarFolderDrop(props: { children: ReactNode }) {
 
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col"
+      // WebKit applies the panel's rule to its fields too, so they opt back in.
+      className="relative flex min-h-0 flex-1 flex-col select-none [&_:is(input,textarea,[contenteditable=true])]:select-text"
       onDragEnter={onDragOver}
       onDragOver={onDragOver}
       onDragLeave={(event) => {

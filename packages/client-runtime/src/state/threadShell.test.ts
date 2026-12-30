@@ -761,6 +761,26 @@ describe("v2 thread shell lists", () => {
     });
     expect(registry.get(parent)?.pendingSubagentRequest).toBe("approval");
     expect(isThreadWorking(registry.get(parent)!)).toBe(false);
+    // The next approval moves the parent's row up, though its own data did not change.
+    const disposeRow = registry.mount(
+      threads.quietThreadShellAtom({ environmentId, threadId: root.id }),
+    );
+    const askAt = (createdAt: DateTime.Utc) => {
+      registry.set(snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        threads: [
+          root,
+          child,
+          { ...grandchild, pendingRuntimeRequest: { ...approval, createdAt } },
+        ],
+      });
+      return registry.get(threads.quietThreadShellAtom({ environmentId, threadId: root.id }))
+        ?.pendingRequestAt;
+    };
+    expect(askAt(v2Now)).toBe(DateTime.formatIso(v2Now));
+    const later = DateTime.add(v2Now, { minutes: 5 });
+    expect(askAt(later)).toBe(DateTime.formatIso(later));
+    disposeRow();
     const asking = registry.get(inputs);
     expect(asking.map((thread) => thread.id)).toEqual([grandchild.id]);
     expect(childThreadInputsTitle(asking)).toBe("Subagent needs approval");

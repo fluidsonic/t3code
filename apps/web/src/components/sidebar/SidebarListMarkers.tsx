@@ -1,7 +1,8 @@
-import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { SectionBand } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
+import { useGT } from "gt-react";
 import { cn } from "~/lib/utils";
 import {
   animateSidebarLayoutChanges,
@@ -55,7 +56,7 @@ export function SidebarSectionPlaceholder(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className="relative mx-0.5 -mb-px h-0"
+      className="relative mx-0.5 h-0"
       // Revealing on every drag scrolls the list out from under the pointer.
       revealOverflow={
         props.marker === "settled-placeholder" && props.showHint && props.isDropTarget
@@ -64,7 +65,7 @@ export function SidebarSectionPlaceholder(props: {
       {props.showHint ? (
         <div
           className={cn(
-            "absolute inset-x-0 top-0 flex h-9 items-center justify-center rounded-md border border-dashed border-sidebar-foreground/25 text-xs text-sidebar-foreground/80",
+            "absolute inset-x-0 top-0 flex h-8 items-center justify-center rounded-md border border-dashed border-sidebar-foreground/25 text-xs text-sidebar-foreground/80",
             props.isDropTarget && "border-primary/40 bg-primary/5 text-primary",
           )}
         >
@@ -85,63 +86,74 @@ export function SidebarDragBoundary(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
+      className={cn(
+        "pointer-events-none relative -mx-(--sidebar-content-inset)",
+        props.visible ? "h-6" : "h-0",
+      )}
     >
       {props.visible ? (
-        <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
-          <span
-            className={cn(
-              "shrink-0 text-xs font-medium",
-              props.isDropTarget ? "text-primary" : "text-sidebar-foreground/80",
-            )}
-          >
+        <div data-drag-boundary className="sidebar-drag-boundary-label absolute inset-0">
+          <SectionBand size="compact" tone={props.isDropTarget ? "accent" : "default"}>
             {props.label}
-          </span>
-          <span
-            aria-hidden
-            className={cn(
-              "h-px flex-1",
-              props.isDropTarget ? "bg-primary/50" : "bg-sidebar-foreground/25",
-            )}
-          />
+          </SectionBand>
         </div>
       ) : null}
     </SortableSidebarMarker>
   );
 }
 
+const SHELF_BY_MARKER = {
+  "pinned-header": "pinned",
+  "input-header": "input",
+  "pinned-divider": "active",
+  "working-header": "working",
+  "snoozed-header": "snoozed",
+  "settled-header": "settled",
+} as const;
+
 export function SidebarSectionHeader(props: {
-  marker: "working-header" | "snoozed-header" | "settled-header";
+  marker: keyof typeof SHELF_BY_MARKER;
   label: string;
-  /** A muted trailing count. */
   count: number;
+  /** One of its threads waits on the user, so the count stands out. */
+  needsInput?: boolean;
+  /** Which sides have a thread row, from {@link sidebarHeaderGaps}. */
+  gaps: { above: boolean; below: boolean };
   className?: string;
-  dragging?: boolean;
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
-  const shelf =
-    props.marker === "working-header"
-      ? "working"
-      : props.marker === "snoozed-header"
-        ? "snoozed"
-        : "settled";
+  const gt = useGT();
+  const shelf = SHELF_BY_MARKER[props.marker];
+  const isBoundary = shelf === "pinned" || shelf === "input" || shelf === "active";
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5 h-8", props.className)}
+      className={cn(
+        // The clear border holds the line that two headings in a row share.
+        "relative -mx-(--sidebar-content-inset) border-b border-transparent",
+        props.gaps.above && "pt-1",
+        props.gaps.below && "pb-1",
+        props.className,
+      )}
     >
-      <CollapsibleSectionHeader
-        data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
-        onClick={props.count > 0 ? props.toggle.onToggle : undefined}
-        expanded={props.count > 0 ? props.toggle.expanded : undefined}
-        tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
-      >
-        {props.label}
-      </CollapsibleSectionHeader>
+      <div data-drag-boundary={isBoundary ? "" : undefined}>
+        <SectionBand
+          data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
+          onClick={props.count > 0 ? props.toggle.onToggle : undefined}
+          expanded={props.count > 0 ? props.toggle.expanded : undefined}
+          tone={props.isDropTarget ? "accent" : "default"}
+          data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
+          count={props.count}
+          urgent={props.needsInput === true}
+          urgentLabel={
+            shelf === "pinned" ? gt({ context: "sidebar section" })`Input needed` : undefined
+          }
+        >
+          {props.label}
+        </SectionBand>
+      </div>
     </SortableSidebarMarker>
   );
 }
