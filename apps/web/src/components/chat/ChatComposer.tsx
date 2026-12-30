@@ -25,6 +25,7 @@ import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useRightPanelStore } from "~/rightPanelStore";
 import {
+  markComposerPasteAsPlainText,
   importPastedComposerText,
   type PastedComposerClipboard,
   readPastedComposerClipboard,
@@ -4401,6 +4402,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     const bypassAutoAttachment = consumePasteAsTextShortcut(pasteAsTextShortcutUntilRef);
+    if (bypassAutoAttachment) markComposerPasteAsPlainText(event.nativeEvent);
     const routed = routeComposerPaste(event.clipboardData, bypassAutoAttachment, readClipboard, {
       trusted: event.isTrusted,
     });
@@ -4733,6 +4735,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         const paste = routed.paste;
         if (composerEditorRef.current?.pasteAtCodeBlockEnd(readPastedPlainText(clipboardData)))
           return true;
+        if (bypassAutoAttachment) {
+          return composerEditorRef.current?.pastePlainTextAtEnd(paste.text) ?? false;
+        }
         const promptLength = promptRef.current.length;
         if (
           !paste.hasCopiedContext &&
