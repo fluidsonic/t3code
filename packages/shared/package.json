@@ -222,7 +222,8 @@
     "./markdownTaskEdits": "./src/markdownTaskEdits.ts",
     "./threadFindBlockTags": "./src/threadFindBlockTags.ts",
     "./hostRequest": "./src/hostRequest.ts",
-    "./turnFoldReplies": "./src/turnFoldReplies.ts"
+    "./turnFoldReplies": "./src/turnFoldReplies.ts",
+    "./shellCommand": "./src/shellCommand.ts"
   },
   "dependencies": {
     "@lezer/markdown": "1.8.3",
