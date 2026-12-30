@@ -72,21 +72,14 @@ of `~/Documents/t3-code-fork` at the integration state just before that merge, c
 
 Act on an item once its condition holds, then remove it here.
 
-- Next release after 29 Dec 2026: 19 branches became 8 without a change in what they build, so
-  `review` lists all their commits as "(new)" and the old names as "deleted". The one new change is
-  "Pinned collapses under its own heading, sections animate, rows are tighter"
-  (fork/71-thread-list). Leave the rest out of the notes. Merged:
-  fork/13-codex-fixes (13, 17), fork/20-web-tweaks (20, 24, 50), fork/22-browser (22, 23, 73),
-  fork/26-thread-groups (26, 27), fork/40-claude (40, 60), fork/61-agent-thread-tools (12, 61, 62),
-  fork/68-turns-resume (68, 70), fork/71-thread-list (65, 71).
-  The first sync can hit conflicts rerere hasn't seen in this form. In the translation catalogs and
-  `docs/user/thread-sidebar.md`, keep both sides. In `agentContextBudget.json`, add up what each
-  branch adds to upstream's value.
-
 - fork/67-pr-59419 × fork/61-agent-thread-tools: the merge conflicts in
   `apps/server/src/mcp/OrchestratorMcpService.ts` (task status result). Keep both: fork/61's
   `const heldRuns = heldQueuedRunCount(childControls.runs);` and the PR's `const startHold = …`.
   rerere has it recorded; if either side moves those lines, resolve it the same way.
+- fork/67-pr-59419 and fork/67.1 × upstream `ProviderTurnStartService.ts`: upstream's
+  `failStartingRun` now also restores an unreleased provider thread. Keep upstream's body there (the
+  PR's `failStarting` helper stays for its limit refusals), and keep upstream's
+  `NATIVE_FORK_PENDING` branch after fork/67.1's `failRefusedStart` retry. rerere has it recorded.
 - pingdotgg/t3code#63524 (host updates wait for running threads; replaces the closed #56746): if it
   merges, it treats threads waiting on an approval as blocking the restart and says a restart cancels
   their question, which is wrong with fork/68-turns-resume, where those threads resume and ask
