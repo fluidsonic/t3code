@@ -573,6 +573,8 @@ export type DesktopPreviewNavStatus =
       title: string;
       code: number;
       description: string;
+      /** The guest's renderer died; a reload revives it. */
+      crashed?: true;
     };
 
 export type DesktopPreviewColorScheme = "system" | "light" | "dark";
@@ -633,6 +635,18 @@ export interface DesktopPreviewFindResultEvent {
   tabId: string;
   activeMatchOrdinal: number;
   matches: number;
+}
+
+/** Keybinding commands the desktop routes to the tab whose page or separate window took the key. */
+export const PREVIEW_TAB_SHORTCUT_COMMANDS = [
+  "preview.zoomIn",
+  "preview.zoomOut",
+  "preview.resetZoom",
+] as const;
+
+export interface DesktopPreviewTabShortcutEvent {
+  tabId: string;
+  command: (typeof PREVIEW_TAB_SHORTCUT_COMMANDS)[number];
 }
 
 export const DesktopPreviewRecordingInputSchema = Schema.Union([
@@ -1465,6 +1479,7 @@ export interface DesktopPreviewBridge {
   onPointerEvent: (listener: (event: DesktopPreviewPointerEvent) => void) => () => void;
   onOpenLink: (listener: (event: DesktopPreviewOpenLinkEvent) => void) => () => void;
   onFindResult: (listener: (event: DesktopPreviewFindResultEvent) => void) => () => void;
+  onTabShortcut: (listener: (event: DesktopPreviewTabShortcutEvent) => void) => () => void;
 }
 
 export type ConfirmDialogVariant = "default" | "destructive";
