@@ -232,6 +232,28 @@ describe("Antigravity permissions and questions", () => {
 
     expect(
       present({
+        toolCallId: "mcp-proxied",
+        kind: "execute",
+        title: "MCP Tool tool_call",
+        rawInput: {
+          ServerName: "t3-code",
+          ToolName: "tool_call",
+          Arguments: { name: "t3_thread_group", arguments: { action: "group" } },
+        },
+      }),
+    ).toEqual({ prompt: "t3-code: t3_thread_group" });
+
+    expect(
+      present({
+        toolCallId: "mcp-other",
+        kind: "execute",
+        title: "MCP Tool create_issue",
+        rawInput: { ServerName: "github", ToolName: "create_issue", Arguments: {} },
+      }),
+    ).toEqual({ prompt: "github: create_issue" });
+
+    expect(
+      present({
         toolCallId: "read-native",
         kind: "read",
         title: "Run view_file?",
