@@ -574,6 +574,12 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
   },
   {
+    id: "command-palette-suggestions",
+    title: msg("Command palette suggestions"),
+    to: "/settings/general",
+    searchTerms: [msg("cmd k search submenu options nested hide")],
+  },
+  {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
     to: "/settings/general",
@@ -588,6 +594,17 @@ const SETTINGS_ROWS = [
       msg(
         "beta group related threads sidebar machines add to group move to group organize by topic projects forks subagents",
       ),
+    ],
+  },
+  {
+    id: "thread-groups-auto-join",
+    title: msg("Group new threads automatically"),
+    to: "/settings/labs",
+    scope: "environment-defaults",
+    // Shown inside the thread groups row only while it is on, so search lands on the parent.
+    targetId: "thread-groups",
+    searchTerms: [
+      msg("beta thread groups automatic auto join forks agent started threads ungrouped"),
     ],
   },
   {

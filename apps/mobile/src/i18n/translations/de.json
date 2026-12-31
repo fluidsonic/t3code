@@ -8729,5 +8729,7 @@
   "477d148a74f0ac47": "Genehmigung der Dateiänderung",
   "869abeccaab20e89": "Genehmigung zum Lesen der Datei",
   "aeb4576691e3b4e5": "Genehmigung der App-Berechtigung",
-  "d59f43c16eeb635a": "Genehmigung des App-Zugriffs"
+  "d59f43c16eeb635a": "Genehmigung des App-Zugriffs",
+  "db5d0382aa7f6542": "Neue Threads automatisch gruppieren",
+  "7ac88c5ea3254674": "Forks und vom Agenten gestartete Threads kommen in die Gruppe des Threads, aus dem sie stammen. Ist es aus, starten sie ohne Gruppe."
 }

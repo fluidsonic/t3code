@@ -7456,6 +7456,7 @@
   "de02a440be900529": "Threads you archive stay here and can be restored at any time.",
   "478049513e5dde48": "Archive a thread",
   "f0e943bdf993c7da": "From its menu in the sidebar.",
+  "3dfdafc46573e75b": "Current threads",
   "96e36e0333af5535": "Settled threads",
   "ce399c8daf2eb57c": "Cleared from Settled.",
   "5792186af998d39a": ["Archived", " ", { "i": 1, "v": "v" }, " · Created ", { "i": 2, "v": "v" }],
@@ -9528,6 +9529,10 @@
   "dc07aa37cbf0c321": "Project grouping",
   "2d56fec612cd7754": "Reset project order to default",
   "a5169b903d6a9126": "Reset working section to default",
+  "19ac956b6262af35": "Command palette suggestions",
+  "193267c3d1e1b19f": "Reset command palette suggestions to default",
+  "81217c7523272b48": "While you search the command palette, also list options from inside its menus, such as a theme or a project to start a thread in.",
+  "d1b2266aa61c0553": "cmd k search submenu options nested hide",
   "3ab816eed991790d": "Confirmations",
   "4eb6ec087020ac5a": "Reset unpin confirmation to default",
   "9bbc5272ef9e9c14": "Confirm thread unpinning",
@@ -12750,5 +12755,8 @@
   "b6a3887f9f88accc": ["Mixed · connected on ", ["count"], " of ", ["total"]],
   "48f84d1e9a268072": ["Mixed · signed in on ", ["count"], " of ", ["total"]],
   "e093287cf174e3bb": "No permission to change it",
-  "2b2a670d42a82cb0": "Turned off"
+  "2b2a670d42a82cb0": "Turned off",
+  "db5d0382aa7f6542": "Group new threads automatically",
+  "7ac88c5ea3254674": "Forks and threads an agent starts join the group of the thread they came from. Off, they start ungrouped.",
+  "9d3c54bd16d5f8e7": "beta thread groups automatic auto join forks agent started threads ungrouped"
 }

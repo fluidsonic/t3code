@@ -9211,5 +9211,7 @@
   "477d148a74f0ac47": "Zatwierdzenie zmiany pliku",
   "869abeccaab20e89": "Zatwierdzenie odczytu pliku",
   "aeb4576691e3b4e5": "Zatwierdzenie uprawnienia aplikacji",
-  "d59f43c16eeb635a": "Zatwierdzenie dostępu aplikacji"
+  "d59f43c16eeb635a": "Zatwierdzenie dostępu aplikacji",
+  "db5d0382aa7f6542": "Automatycznie grupuj nowe wątki",
+  "7ac88c5ea3254674": "Forki i wątki uruchomione przez agenta dołączają do grupy wątku, z którego pochodzą. Po wyłączeniu zaczynają bez grupy."
 }
