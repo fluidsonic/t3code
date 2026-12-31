@@ -62,7 +62,9 @@ test(
 
     await t3.open(other);
     const row = browser.locator(`li[data-thread-item$=":${moved.threadId}"]`);
-    await row.getByRole("button", "Unpin thread", { exact: true }).waitFor();
+    await browser
+      .locator(`li[data-thread-item$=":${moved.threadId}"][data-sidebar-section="pinned"]`)
+      .waitFor();
     await browser.evaluate(() => {
       document.dispatchEvent(new Event("scenario-offline"));
       return null;

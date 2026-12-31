@@ -52,7 +52,6 @@ export type ThreadUndoStep =
   | { readonly action: "unsnooze" }
   /** `orderKey: null` restores a pin saved without a manual order; omitted pins at the top. */
   | { readonly action: "pin"; readonly orderKey?: string | null }
-  | { readonly action: "reorderActive"; readonly orderKey: string }
   | { readonly action: "snooze"; readonly snoozedUntil: string };
 
 export type ThreadUndoPlan = readonly [ThreadUndoStep, ...ThreadUndoStep[]];
@@ -60,7 +59,6 @@ export type ThreadUndoPlan = readonly [ThreadUndoStep, ...ThreadUndoStep[]];
 export type ThreadUndoSource = {
   readonly pinnedAt?: string | null;
   readonly pinOrderKey?: string | null;
-  readonly activeOrderKey?: string | null;
   readonly unsettledAt?: string | null;
 } & Partial<ThreadSnoozeShell>;
 
@@ -96,13 +94,8 @@ export function planThreadUndo(
   // Pinning clears snooze on the server; restore it after restoring pin placement.
   const snooze = snoozedUntil != null ? [{ action: "snooze" as const, snoozedUntil }] : [];
   if (action === "unpin") return [pin, ...snooze];
-  // Settling clears the pin and the manual active position; a pinned thread keeps both for unpin.
-  // The server rejects active reorders while pinned, so the active order goes first.
-  const active: ThreadUndoStep[] =
-    thread?.activeOrderKey != null
-      ? [{ action: "reorderActive", orderKey: thread.activeOrderKey }]
-      : [];
-  const placement = thread?.pinnedAt != null ? [...active, pin] : active;
+  // Settling clears the pin; undo restores it with its manual order.
+  const placement = thread?.pinnedAt != null ? [pin] : [];
   const unsettle: ThreadUndoStep =
     thread == null
       ? { action: "unsettle" }
