@@ -72,14 +72,12 @@ of `~/Documents/t3-code-fork` at the integration state just before that merge, c
 
 Act on an item once its condition holds, then remove it here.
 
-- fork/67-pr-59419 × fork/61-agent-thread-tools: the merge conflicts in
-  `apps/server/src/mcp/OrchestratorMcpService.ts` (task status result). Keep both: fork/61's
-  `const heldRuns = heldQueuedRunCount(childControls.runs);` and the PR's `const startHold = …`.
-  rerere has it recorded; if either side moves those lines, resolve it the same way.
-- fork/67-pr-59419 and fork/67.1 × upstream `ProviderTurnStartService.ts`: upstream's
-  `failStartingRun` now also restores an unreleased provider thread. Keep upstream's body there (the
-  PR's `failStarting` helper stays for its limit refusals), and keep upstream's
-  `NATIVE_FORK_PENDING` branch after fork/67.1's `failRefusedStart` retry. rerere has it recorded.
+- hold/67-pr-59419 and hold/67.1-delegate-start-deadline (parked 31 December 2026): upstream #69051
+  fixed #59388 its own way (a reset more than five minutes out fails the delegated start), and
+  PR #59419 now conflicts with upstream throughout `DelegateLaunches.ts` and
+  `ProviderTurnStartService.ts`. Drop hold/67 once the PR closes. fork/67.1's ten-minute start
+  deadline (an account that grants no start for ten minutes fails its queued delegated starts) has
+  no upstream equivalent: port it onto upstream's launch queue as a new topic, then delete both.
 - pingdotgg/t3code#63524 (host updates wait for running threads; replaces the closed #56746): if it
   merges, it treats threads waiting on an approval as blocking the restart and says a restart cancels
   their question, which is wrong with fork/68-turns-resume, where those threads resume and ask
