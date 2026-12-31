@@ -24,7 +24,9 @@ const quoteSlashCommands = (text: string) => text.replace(QUOTED_SLASH_COMMAND, 
 export const isSlashCommandMessage = (message: {
   readonly role: string;
   readonly text: string;
-}): boolean => message.role === "user" && SLASH_COMMAND.test(message.text);
+  readonly shellCommand?: boolean | undefined;
+}): boolean =>
+  message.role === "user" && message.shellCommand !== true && SLASH_COMMAND.test(message.text);
 
 /** `git/hello` for `/git/hello WORLD`. A path has the same shape, so check the name against the provider's commands. */
 export const groupedCommandName = (text: string): string | undefined =>
