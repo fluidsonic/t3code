@@ -1,4 +1,3 @@
-import { shouldPreserveAssistantLineBreaks } from "./assistantInsights.ts";
 import { THREAD_FIND_BLOCK_TAGS } from "./threadFindBlockTags.ts";
 import {
   matchInlineSkills,
@@ -390,6 +389,7 @@ export function searchablePlanSegments(
     proposedPlanTitle(markdown) ?? "Proposed plan",
     ...markdownThreadFindText(stripDisplayedPlanMarkdown(markdown), {
       cwd,
+      lineBreaks: true,
       theme,
       windowsDrivePaths,
       homeDirectory,
@@ -424,7 +424,7 @@ export function searchableMessageSegments(
   return markdownThreadFindText(blankCodexQuestionFences(text), {
     cwd,
     skills,
-    lineBreaks: shouldPreserveAssistantLineBreaks(message.text),
+    lineBreaks: true,
     renderInsights: true,
     theme,
     windowsDrivePaths,
