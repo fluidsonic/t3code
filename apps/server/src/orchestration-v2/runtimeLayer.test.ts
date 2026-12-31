@@ -4537,7 +4537,12 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         branch: null,
         worktreePath: process.cwd(),
       });
-      const send = (key: string, createdBy: "user" | "agent", start: boolean) =>
+      const send = (
+        key: string,
+        createdBy: "user" | "agent",
+        start: boolean,
+        senderThreadId?: ThreadId,
+      ) =>
         orchestrator.dispatch({
           type: "message.dispatch",
           createdBy,
@@ -4545,6 +4550,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           commandId: CommandId.make(`${threadId}:message:${key}`),
           threadId,
           messageId: MessageId.make(`${threadId}:message:${key}`),
+          ...(senderThreadId === undefined ? {} : { senderThreadId }),
           text: key,
           attachments: [],
           modelSelection,
@@ -4663,6 +4669,27 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         });
       return { send, runFor, end, startedRunIds, releasedAfter, awaitHeld };
     });
+
+  it.effect("an agent's send releases only its own held messages, which run before it", () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("runtime-layer-held-queue-sender-release");
+      const coordinator = ThreadId.make("runtime-layer-held-queue-coordinator");
+      const { send, runFor, end, startedRunIds, awaitHeld } = yield* queueTestThread(threadId);
+      yield* send("active", "agent", true, coordinator);
+      yield* send("mine", "agent", false, coordinator);
+      yield* send("other", "agent", false, ThreadId.make("runtime-layer-held-queue-other"));
+      yield* send("user", "user", false);
+      yield* end("active", "failed");
+      yield* awaitHeld("mine");
+
+      // The thread is idle: the coordinator's held message starts and the new one waits behind it.
+      yield* send("next", "agent", true, coordinator);
+      assert.equal((yield* runFor("next")).status, "queued");
+      assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("mine")).id);
+      assert.isTrue((yield* runFor("other")).queueHeld);
+      assert.isTrue((yield* runFor("user")).queueHeld);
+    }),
+  );
 
   it.effect.each(["unresolved", "completion", "resume"] as const)(
     "keeps a worktree queue hold only while setup is unresolved: %s",

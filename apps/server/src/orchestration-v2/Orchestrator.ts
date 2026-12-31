@@ -286,6 +286,7 @@ import {
   type ShellSnapshotOptions,
   isQuietRunForShell,
   isSilentRunForShell,
+  type ProjectionThreadUsage,
 } from "./ProjectionStore.ts";
 import {
   ProviderAdapterRegistryLookupError,
@@ -749,6 +750,11 @@ export interface OrchestratorV2Shape {
   ) => Effect.Effect<ProjectionTimelinePage, OrchestratorProjectionError>;
   readonly getMessageCount: (threadId: ThreadId) => Effect.Effect<number, OrchestratorV2Error>;
   readonly getRunCount: (threadId: ThreadId) => Effect.Effect<number, OrchestratorV2Error>;
+  readonly getThreadUsage: (
+    threadId: ThreadId,
+    runIds: ReadonlyArray<RunId>,
+    now: string,
+  ) => Effect.Effect<ProjectionThreadUsage, OrchestratorV2Error>;
   readonly getMessagesById: (
     threadId: ThreadId,
     messageIds: ReadonlyArray<MessageId>,
@@ -1457,6 +1463,23 @@ function nextQueuedRun(
 ): OrchestrationV2Run | undefined {
   return queuedRunsInDeliveryOrder(projection).find(
     (run) => run.queueHeld !== true && !pullRequestWatchWakeAwaitsRead(projection, run),
+  );
+}
+
+/** Whether an agent's message came from the agent thread, here or on a linked environment, that sends this one. */
+function sentBySameAgent(
+  message: Pick<
+    OrchestrationV2ConversationMessage,
+    "createdBy" | "senderThreadId" | "linkedSender"
+  >,
+  sender: Pick<OrchestrationV2ConversationMessage, "senderThreadId" | "linkedSender">,
+): boolean {
+  if (message.createdBy !== "agent") return false;
+  if (sender.senderThreadId !== undefined) return message.senderThreadId === sender.senderThreadId;
+  return (
+    sender.linkedSender !== undefined &&
+    message.linkedSender?.environmentId === sender.linkedSender.environmentId &&
+    message.linkedSender.threadId === sender.linkedSender.threadId
   );
 }
 
@@ -4661,6 +4684,51 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ],
       [effect],
     );
+  });
+
+  // An agent sending again has decided about its own held messages, so they go first, in send
+  // order. Holds on other senders' messages stay, and so does a Stop that reached the active run.
+  const releaseSenderHolds = Effect.fn("Orchestrator.releaseSenderHolds")(function* (
+    command: Extract<OrchestrationV2ServerCommand, { readonly type: "message.dispatch" }>,
+  ) {
+    if (
+      command.createdBy !== "agent" ||
+      (command.senderThreadId === undefined && command.linkedSender === undefined)
+    )
+      return false;
+    const held = yield* projectionStore.getHeldQueuedRuns(command.threadId);
+    if (held.length === 0) return false;
+    const projection = yield* projectionStore.getThreadRecords(
+      command.threadId,
+      ["runs", "messages"],
+      { messageIds: held.map((run) => run.userMessageId) },
+    );
+    const activeRun = projection.runs.find(isActiveRun);
+    if (
+      worktreeSetupBlocksQueue(projection) ||
+      (activeRun !== undefined &&
+        (yield* projectionStore.hasRunInterruptRequest(command.threadId, activeRun.id)))
+    )
+      return false;
+    const own = new Set(
+      projection.messages
+        .filter((message) => sentBySameAgent(message, command))
+        .map((message) => message.id),
+    );
+    const released = held.filter((run) => own.has(run.userMessageId));
+    if (released.length === 0) return false;
+    const now = yield* DateTime.now;
+    yield* writeSystemEvents(
+      released.map((run) => ({
+        type: "run.updated" as const,
+        threadId: command.threadId,
+        runId: run.id,
+        providerInstanceId: run.providerInstanceId,
+        occurredAt: now,
+        payload: { ...run, queueHeld: false },
+      })),
+    );
+    return true;
   });
 
   // A steer still pending after its run ended was never read: the provider marks one it read
@@ -8182,25 +8250,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "fork",
       }),
     );
-    // A fork the user sees as its own thread stays with its source's group, and an ungrouped
-    // source joins a new one with it. A side chat does not, nor does a fork of a thread that is
-    // deleted or listed under another, whose group may be stale. The source's lock is held here.
-    const groupsFork =
-      command.sideChat !== true &&
+    // A fork the user sees as its own thread joins the group it asks for, or stays with its
+    // source's, and an ungrouped source joins a new one with it. A side chat does neither. A
+    // source that is deleted or listed under another thread may have a stale group, so its fork
+    // takes only one it asks for. The source's lock is held here.
+    const { threadGroupsEnabled, threadGroupsAutoJoin } = yield* serverSettings.getSettings.pipe(
+      Effect.orDie,
+    );
+    const groupsFork = command.sideChat !== true && threadGroupsEnabled;
+    const followsSource =
+      groupsFork &&
+      threadGroupsAutoJoin &&
+      command.group === undefined &&
       !sourceDeleted &&
-      canShareGroup(sourceProjection.thread) &&
-      (yield* serverSettings.getSettings.pipe(
-        Effect.map(
-          (settings) =>
-            settings.threadGroupsEnabled &&
-            (settings.threadGroupsAutoJoin || ("group" in command && command.group !== undefined)),
-        ),
-        Effect.orDie,
-      ));
+      canShareGroup(sourceProjection.thread);
     const sourceGroup = sourceProjection.thread.group ?? undefined;
     const madeGroup =
-      groupsFork && sourceGroup === undefined ? newGroupFor(sourceProjection.thread) : undefined;
-    const group = groupsFork ? (sourceGroup ?? madeGroup) : undefined;
+      followsSource && sourceGroup === undefined ? newGroupFor(sourceProjection.thread) : undefined;
+    const inheritedGroup = followsSource ? (sourceGroup ?? madeGroup) : undefined;
+    const group = groupsFork ? (command.group ?? inheritedGroup) : undefined;
     const { targetThread, transfer } = yield* threadForkService
       .plan({
         sourceProjection,
@@ -8837,7 +8905,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         input.command.threadId,
         turnStartedModes(input.projection.attempts, targetRun),
       );
-      // An agent's steer never reaches a live question the turn waits on; queued promotions still steer.
+      // An agent's explicit steer never reaches a live question the turn waits on (its automatic
+      // sends queue in dispatchMessage); queued promotions still steer.
       if (input.command.type === "message.dispatch" && input.creationSource === "mcp") {
         const requestIds = liveQuestionRequestIds({
           runtimeRequests: input.projection.runtimeRequests,
@@ -10148,6 +10217,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ) {
           dispatchMode = { type: "queue_after_active" };
         }
+      }
+    }
+    // A steer never reaches a live question the turn waits on, so an agent's automatic send
+    // waits behind it. An explicit steer is refused when it gets there.
+    if (
+      command.deliveryIntent === "auto" &&
+      command.creationSource === "mcp" &&
+      dispatchMode.type === "steer_active"
+    ) {
+      const targetRunId = dispatchMode.targetRunId;
+      const target = projection.runs.find((run) => run.id === targetRunId);
+      if (
+        target !== undefined &&
+        liveQuestionRequestIds({
+          runtimeRequests: projection.runtimeRequests,
+          providerTurns: projection.providerTurns.filter(
+            (turn) => turn.runAttemptId === target.activeAttemptId,
+          ),
+        }).length > 0
+      ) {
+        dispatchMode = { type: "queue_after_active" };
       }
     }
     // An explicit restart that Stop reached has only its start left, so it
@@ -23186,6 +23276,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
     }
+    // Released after the run-end holds above, and started first, so the send queues behind them.
+    if (
+      command.type === "message.dispatch" &&
+      command.restartContinuationOfRunId === undefined &&
+      command.steerFollowUpOfRunId === undefined &&
+      (command.deliveryIntent === "auto" ||
+        (command.deliveryIntent === undefined &&
+          (command.dispatchMode.type === "start_immediately" ||
+            command.dispatchMode.type === "queue_after_active")))
+    ) {
+      yield* mapDispatchError(command)(
+        releaseSenderHolds(command).pipe(
+          Effect.flatMap((released) =>
+            released ? startNextQueuedRun(command.threadId) : Effect.void,
+          ),
+        ),
+      );
+    }
 
     const plan = yield* dispatchOnce(command, cascadeIds, pendingRestartStop, launcher).pipe(
       Effect.tap((planned) => refuseAboveRuntimeModeCeiling(command, planned.events)),
@@ -24884,6 +24992,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     getRunCount: Effect.fn("OrchestratorV2.getRunCount")(function (threadId) {
       return projectionStore
         .getRunCount(threadId)
+        .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
+    }),
+    getThreadUsage: Effect.fn("OrchestratorV2.getThreadUsage")(function (threadId, runIds, now) {
+      return projectionStore
+        .getThreadUsage(threadId, runIds, now)
         .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
     }),
     getMessagesById: Effect.fn("OrchestratorV2.getMessagesById")(function (threadId, messageIds) {
