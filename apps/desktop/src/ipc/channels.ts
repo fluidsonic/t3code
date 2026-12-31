@@ -133,6 +133,7 @@ export const PREVIEW_READ_ARTIFACT_CHANNEL = "desktop:preview-read-artifact";
 export const PREVIEW_PICTURE_IN_PICTURE_OPEN_CHANNEL = "desktop:preview-pip-open";
 export const PREVIEW_PICTURE_IN_PICTURE_CLOSE_CHANNEL = "desktop:preview-pip-close";
 export const PREVIEW_PICTURE_IN_PICTURE_FRAME_CHANNEL = "desktop:preview-pip-frame";
+export const PREVIEW_PICTURE_IN_PICTURE_CRASHED_CHANNEL = "desktop:preview-pip-crashed";
 export const PREVIEW_RECORDING_START_CHANNEL = "desktop:preview-recording-start";
 export const PREVIEW_RECORDING_STOP_CHANNEL = "desktop:preview-recording-stop";
 export const PREVIEW_RECORDING_SAVE_CHANNEL = "desktop:preview-recording-save";
@@ -147,6 +148,7 @@ export const PORT_FORWARD_STOP_CHANNEL = "desktop:port-forward-stop";
 export const PORT_FORWARD_LIST_CHANNEL = "desktop:port-forward-list";
 export const PORT_FORWARD_CHANGE_CHANNEL = "desktop:port-forward-change";
 export const PORT_FORWARD_SHARES_LOOPBACK_CHANNEL = "desktop:port-forward-shares-loopback";
+export const PREVIEW_TAB_SHORTCUT_CHANNEL = "desktop:preview-tab-shortcut";
 
 export const MAC_PERMISSION_HELPER_CHANNEL = "desktop:mac-permission-helper";
 

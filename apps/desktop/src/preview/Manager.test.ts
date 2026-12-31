@@ -810,6 +810,56 @@ describe("PreviewManager", () => {
     ),
   );
 
+  effectIt.effect(
+    "sends a zoom chord the focused page left unhandled to that tab, not the app menu",
+    () =>
+      withManager(
+        (manager) =>
+          Effect.gen(function* () {
+            const preview = makeFaviconWebContents();
+            const send = vi.fn();
+            const mainFrame = { processId: 1, routingId: 1 };
+            Object.assign(preview.webContents, {
+              hostWebContents: { isDestroyed: () => false, send },
+              mainFrame,
+              focusedFrame: mainFrame,
+            });
+            fromId.mockReturnValue(preview.webContents);
+            const zoomShortcuts: Array<unknown> = [];
+            yield* manager.subscribeTabShortcuts((event) =>
+              Effect.sync(() => zoomShortcuts.push(event)),
+            );
+            yield* manager.createTab("tab_zoom");
+            yield* manager.registerWebview("tab_zoom", 42);
+            yield* manager.setForwardedShortcuts([
+              { command: "preview.zoomIn", shortcut: parseKeybindingShortcut("mod+=")! },
+            ]);
+            const ipcOn = (preview.webContents as Electron.WebContents).ipc.on as ReturnType<
+              typeof vi.fn
+            >;
+            const pageUnhandledShortcut = ipcOn.mock.calls.find(
+              ([channel]) => channel === "preview:page-unhandled-shortcut",
+            )![1];
+            pageUnhandledShortcut(
+              {},
+              {
+                key: "=",
+                code: "Equal",
+                metaKey: true,
+                ctrlKey: false,
+                shiftKey: false,
+                altKey: false,
+              },
+            );
+            yield* Effect.yieldNow;
+
+            expect(send).not.toHaveBeenCalled();
+            expect(zoomShortcuts).toEqual([{ tabId: "tab_zoom", command: "preview.zoomIn" }]);
+          }),
+        "darwin",
+      ),
+  );
+
   effectIt.effect("keeps editing and forwarded shortcuts in whichever tab holds focus", () =>
     withManager((manager) =>
       Effect.gen(function* () {
@@ -1331,6 +1381,7 @@ describe("PreviewManager", () => {
     };
     return {
       wc: wc as unknown as Electron.WebContents,
+      listeners,
       attach,
       detach,
       sendCommand,
@@ -1429,6 +1480,151 @@ describe("PreviewManager", () => {
           expect(guest.attach).toHaveBeenCalledTimes(1);
         }),
       ),
+  );
+
+  effectIt.effect("zooms the tab, not the app, for zoom chords in its separate window", () =>
+    withManager(
+      (manager) =>
+        Effect.gen(function* () {
+          const capturePage = vi.fn(async () => ({
+            toJPEG: () => Buffer.from("frame"),
+            getSize: () => ({ width: 1280, height: 720 }),
+          }));
+          fromId.mockReturnValue(makeTestPreviewWebContents(capturePage));
+          const { pictureInPictureWindow, webContentsListeners } = makeTestPictureInPictureWindow();
+          browserWindowConstructor.mockImplementation(function () {
+            return pictureInPictureWindow;
+          });
+          const zoomShortcuts: Array<unknown> = [];
+          yield* manager.subscribeTabShortcuts((event) =>
+            Effect.sync(() => zoomShortcuts.push(event)),
+          );
+          yield* manager.createTab("tab_window_zoom");
+          yield* manager.registerWebview("tab_window_zoom", 42);
+          yield* manager.setForwardedShortcuts([
+            { command: "preview.resetZoom", shortcut: parseKeybindingShortcut("mod+0")! },
+          ]);
+          yield* manager.openPictureInPicture("tab_window_zoom");
+          const onInput = webContentsListeners.get("before-input-event") as unknown as (
+            event: { preventDefault: () => void },
+            input: Record<string, unknown>,
+          ) => void;
+          const key = { type: "keyDown", meta: true, control: false, shift: false, alt: false };
+
+          const zoomPreventDefault = vi.fn();
+          onInput({ preventDefault: zoomPreventDefault }, { ...key, key: "0", code: "Digit0" });
+          yield* Effect.yieldNow;
+
+          expect(zoomPreventDefault).toHaveBeenCalledOnce();
+          expect(zoomShortcuts).toEqual([
+            { tabId: "tab_window_zoom", command: "preview.resetZoom" },
+          ]);
+
+          // An app zoom key that zooms no tab (here unbound) still must not reach the app menu.
+          const unboundPreventDefault = vi.fn();
+          onInput({ preventDefault: unboundPreventDefault }, { ...key, key: "=", code: "Equal" });
+          yield* Effect.yieldNow;
+          expect(unboundPreventDefault).toHaveBeenCalledOnce();
+          expect(zoomShortcuts).toHaveLength(1);
+        }),
+      "darwin",
+    ),
+  );
+
+  effectIt.effect(
+    "reconnects a page that crashed while its DevTools were open once it revives",
+    () =>
+      withManager((manager) =>
+        Effect.gen(function* () {
+          const guest = makeAttachingGuest(49);
+          const on = guest.wc.on as unknown as ReturnType<typeof vi.fn>;
+          const emit = (event: string, ...args: unknown[]) => {
+            for (const [name, listener] of on.mock.calls) if (name === event) listener(...args);
+          };
+          let crashed = false;
+          guest.sendCommand.mockImplementation(async () => {
+            if (crashed) throw new Error("Target crashed");
+          });
+          Object.assign(guest.wc, { openDevTools: vi.fn() });
+          fromId.mockReturnValue(guest.wc);
+          yield* manager.createTab("tab_devtools", {
+            serverTab: { threadId: "thread-1", tabId: "server-1" },
+          });
+          yield* manager.registerWebview("tab_devtools", 49);
+          yield* manager.openDevTools("tab_devtools");
+
+          crashed = true;
+          emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+          guest.listeners.get("devtools-closed")?.();
+
+          // A reload revives the page, which then answers its debugger again.
+          const reattached = Promise.withResolvers<void>();
+          guest.attach.mockImplementation(() => reattached.resolve());
+          crashed = false;
+          emit("did-start-loading");
+          yield* Effect.promise(() => reattached.promise);
+        }),
+      ),
+  );
+
+  effectIt.effect("tells the server when its tab's page crashes and when a reload revives it", () =>
+    Effect.gen(function* () {
+      const host = yield* DesktopBrowserHost.DesktopBrowserHost;
+      const lines = yield* Queue.unbounded<unknown>();
+      yield* host.events.pipe(
+        Stream.map((line) => JSON.parse(new TextDecoder().decode(line))),
+        Stream.filter((event) => event.type === "crash"),
+        Stream.runForEach((event) => Queue.offer(lines, event)),
+        Effect.forkScoped,
+      );
+      // Lets the subscription start, so it sees the attach's own events.
+      yield* Effect.yieldNow;
+      const preview = makeFaviconWebContents({ url: "https://example.com/" });
+      fromId.mockReturnValue(
+        Object.assign(preview.webContents, { getUserAgent: () => "Electron" }),
+      );
+      const manager = yield* PreviewManager.PreviewManager;
+      yield* manager.createTab("tab_1", { serverTab: { threadId: "thread-1", tabId: "server-1" } });
+      yield* manager.registerWebview("tab_1", 42);
+      // Attaching clears whatever crash the server still holds for the tab.
+      expect(yield* Queue.take(lines)).toMatchObject({ message: null });
+
+      preview.listeners.get("render-process-gone")!(
+        {} as never,
+        { reason: "oom", exitCode: 9 } as never,
+      );
+      expect(yield* Queue.take(lines)).toMatchObject({
+        tabId: "server-1",
+        message: expect.stringContaining("ran out of memory"),
+      });
+
+      // A person reloading the crashed page in the app.
+      preview.setLoading(true);
+      preview.listeners.get("did-start-loading")!();
+      expect(yield* Queue.take(lines)).toMatchObject({ tabId: "server-1", message: null });
+    }).pipe(Effect.provide(managerLayer()), Effect.scoped),
+  );
+
+  effectIt.effect("keeps a tab tied to its server tab when a URL is typed", () =>
+    withManager((manager) =>
+      Effect.gen(function* () {
+        const preview = makeFaviconWebContents({ url: "https://example.com/" });
+        fromId.mockReturnValue(preview.webContents);
+        const states: PreviewManager.PreviewTabState[] = [];
+        yield* manager.subscribeStateChanges((_tabId, state) =>
+          Effect.sync(() => {
+            states.push(state);
+          }),
+        );
+        const serverTab = { threadId: "thread-1", tabId: "server-1" };
+        yield* manager.createTab("tab_typed", { serverTab });
+        yield* manager.registerWebview("tab_typed", 42);
+
+        yield* manager.navigate("tab_typed", "https://example.org/");
+        // Without it, the server never hears that the page crashed or revived.
+        expect(states.at(-1)?.serverTab).toEqual(serverTab);
+      }),
+    ),
   );
 
   effectIt.effect("captures final pixels after warmup fails and paint readiness settles", () =>
@@ -1610,7 +1806,10 @@ describe("PreviewManager", () => {
       const serverTab = { threadId: "thread-1", tabId: "server-tab-1" };
       const lines = yield* Queue.unbounded<string>();
       yield* host.events.pipe(
-        Stream.runForEach((line) => Queue.offer(lines, new TextDecoder().decode(line))),
+        Stream.map((line) => new TextDecoder().decode(line)),
+        // Attaching also reports the tab's crash state.
+        Stream.filter((line) => /"type":"(attached|detached|recording)"/.test(line)),
+        Stream.runForEach((line) => Queue.offer(lines, line)),
         Effect.forkScoped,
       );
       const nextType = Queue.take(lines).pipe(
@@ -1869,12 +2068,24 @@ describe("PreviewManager", () => {
       fromId.mockReturnValue(initial.wc);
       yield* manager.registerWebview("tab_1", 42);
       expect(JSON.parse(yield* Queue.take(lines))).toEqual({ type: "attached", ...serverTab });
+      // Every attach also reports whether the guest is crashed.
+      expect(JSON.parse(yield* Queue.take(lines))).toEqual({
+        type: "crash",
+        ...serverTab,
+        message: null,
+      });
       expect(JSON.parse(yield* Queue.take(lines))).toEqual(failure("https://first.local/"));
 
       fromId.mockReturnValue(replacement.wc);
       yield* manager.registerWebview("tab_1", 43);
       expect(JSON.parse(yield* Queue.take(lines))).toEqual({ type: "detached", ...serverTab });
       expect(JSON.parse(yield* Queue.take(lines))).toEqual({ type: "attached", ...serverTab });
+      // Every attach also reports whether the guest is crashed.
+      expect(JSON.parse(yield* Queue.take(lines))).toEqual({
+        type: "crash",
+        ...serverTab,
+        message: null,
+      });
       expect(JSON.parse(yield* Queue.take(lines))).toEqual(failure("https://second.local/"));
 
       // A callback queued by the old guest must not report a failure for its replacement.
@@ -1891,6 +2102,12 @@ describe("PreviewManager", () => {
       yield* manager.registerWebview("tab_1", 44);
       expect(JSON.parse(yield* Queue.take(lines))).toEqual({ type: "detached", ...serverTab });
       expect(JSON.parse(yield* Queue.take(lines))).toEqual({ type: "attached", ...serverTab });
+      // Every attach also reports whether the guest is crashed.
+      expect(JSON.parse(yield* Queue.take(lines))).toEqual({
+        type: "crash",
+        ...serverTab,
+        message: null,
+      });
       expect(statuses.at(-1)?.kind).toBe("Success");
     }).pipe(Effect.provide(managerLayer())),
   );
