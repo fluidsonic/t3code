@@ -26,6 +26,7 @@ const FENCE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   php: "PHP",
   rb: "Ruby",
   scss: "SCSS",
+  sh: "Shell",
   sql: "SQL",
   toml: "TOML",
   xml: "XML",
@@ -41,7 +42,7 @@ const CODE_MENU_ACTIONS = [
   { id: "copy-markdown", title: msg("Copy as Markdown"), image: "doc.text" },
 ];
 
-/** A fence in a language enriched-markdown cannot colour, drawn like its native block. */
+/** A fence enriched-markdown cannot colour, or one with a command to run, drawn like its native block. */
 export function HighlightedCodeBlock(props: {
   readonly code: string;
   readonly fence: string;
@@ -51,8 +52,10 @@ export function HighlightedCodeBlock(props: {
   readonly scheme: HighlightScheme;
   readonly textStyle: NativeMarkdownTextStyle;
   readonly codeStyle: NonNullable<MarkdownStyle["codeBlock"]>;
+  /** The block holds a shell command: its header offers Run and the command's other actions. */
+  readonly command?: { readonly onRun: () => void; readonly onMore: () => void } | undefined;
 }) {
-  const { code, codeStyle, textStyle } = props;
+  const { code, codeStyle, command, textStyle } = props;
   const gt = useGT();
   const resolve = useMessages();
   const [wrapped, setWrapped] = useState(false);
@@ -100,7 +103,9 @@ export function HighlightedCodeBlock(props: {
         );
       }}
     >
-      <Pressable style={{ padding: codeStyle.padding }}>{text}</Pressable>
+      <Pressable style={{ padding: codeStyle.padding }} onPress={command?.onMore}>
+        {text}
+      </Pressable>
     </Menu>
   );
   return (
@@ -109,6 +114,16 @@ export function HighlightedCodeBlock(props: {
       textStyle={textStyle}
       actions={
         <>
+          {command ? (
+            <CodeBlockHeaderButton
+              icon="play"
+              label={gt`Run`}
+              showsLabel
+              hint={gt`Runs it here and sends the result to the agent`}
+              textStyle={textStyle}
+              onPress={command.onRun}
+            />
+          ) : null}
           <CodeBlockHeaderButton
             icon="text.alignleft"
             label={wrapped ? gt`Disable line wrap` : gt`Wrap lines`}
@@ -124,6 +139,14 @@ export function HighlightedCodeBlock(props: {
             tintColor={themeColorWithAlpha(textStyle.codeColor, 0.6)}
             copiedTintColor={textStyle.codeColor}
           />
+          {command ? (
+            <CodeBlockHeaderButton
+              icon="ellipsis"
+              label={gt`More actions`}
+              textStyle={textStyle}
+              onPress={command.onMore}
+            />
+          ) : null}
         </>
       }
     >

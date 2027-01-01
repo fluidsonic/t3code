@@ -92,7 +92,7 @@ as text until you delete it.
 
 You can also run an agent's finished code block with **Run**, which runs
 it in the thread's workspace and sends the result to the agent, or edit or copy
-it from its **…** menu. In the mobile app, a shell-tagged block, or a `! command` block in a list or quote, runs when you tap it. This works
+it from its **…** menu. In the mobile app, a block inside a list has no **Run**; copy its command instead. This works
 for blocks tagged `sh`, `bash`, `zsh` or `shell`, which run as written with your
 shell (a `!` right before the command, as in `!npm test`, is dropped), and for untagged blocks written as `! command` or `!command`. In an untagged block with a `!`
 on every line (comments aside), each line is its own command with its own **Run**, and **Run all** runs them in order; with a `!` only on the first line, the block is one command. If you stop one, the rest don't run either. Blocks in other languages, and

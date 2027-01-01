@@ -35,10 +35,14 @@ import {
   type TextPressEvent,
   type TextSelectionMenuConfig,
 } from "react-native-enriched-markdown";
+import { resolveHighlightLanguage } from "../lib/highlightLanguage";
 import { codeFenceRenderer } from "./codeBlockMarkdown";
 import { HighlightedCodeBlock } from "./HighlightedCodeBlock";
 import { MermaidCodeBlock } from "./MermaidCodeBlock";
-import type { SelectableMarkdownTextProps } from "./SelectableMarkdownText.types";
+import type {
+  CodeBlockCommandActions,
+  SelectableMarkdownTextProps,
+} from "./SelectableMarkdownText.types";
 
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { Menu } from "../components/ui/Menu";
@@ -211,7 +215,26 @@ function codeBlockElement(
   scheme: HighlightScheme,
   accessibilityLabels: AccessibilityLabels,
   selectionMenuConfig: TextSelectionMenuConfig,
+  commands: CodeBlockCommandActions | undefined,
 ): ReactElement | undefined {
+  const command = commands?.commandFor(block) ?? null;
+  if (commands && command !== null && markdownStyle.codeBlock) {
+    return (
+      <HighlightedCodeBlock
+        code={block.code}
+        fence={block.language}
+        language={resolveHighlightLanguage({ language: "bash" })}
+        complete={block.isComplete}
+        scheme={scheme}
+        textStyle={textStyle}
+        codeStyle={markdownStyle.codeBlock}
+        command={{
+          onRun: () => commands.onRun(command),
+          onMore: () => commands.onMore(command),
+        }}
+      />
+    );
+  }
   const renderer = codeFenceRenderer(block.language, mathRenderingEnabled);
   if (renderer.kind === "mermaid") {
     return block.isComplete ? (
@@ -745,6 +768,7 @@ function EnrichedMarkdownBlock(props: SelectableMarkdownTextProps) {
         themeAppearance,
         accessibilityLabels,
         selectionMenuConfig,
+        props.codeBlockCommands,
       ),
   };
   const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);

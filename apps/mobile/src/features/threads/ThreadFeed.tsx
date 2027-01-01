@@ -244,6 +244,7 @@ import {
   type NativeMarkdownTextStyle,
   type SelectableMarkdownSkill,
 } from "../../native/SelectableMarkdownText";
+import type { CodeBlockCommandActions } from "../../native/SelectableMarkdownText.types";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Toast } from "../../components/ui/Toast";
@@ -1579,20 +1580,18 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
     linkCustomization: (href) =>
       withChipIcon(props.linkHandlers.linkCustomization?.(href), threadIcons.get(href)),
   };
-  // Arms block taps only on finished messages that may hold a command.
-  const onCodeBlockPress = useMemo(
+  // Arms block commands only on finished messages that may hold one.
+  const blockCommand = useMemo(
     () =>
       onShellCommandPress === null || streaming || !markdownMayHaveShellCommand(liveMarkdown)
         ? undefined
-        : (block: { readonly code: string; readonly language: string }) => {
-            const command = codeBlockRunnableCommand({
+        : (block: { readonly code: string; readonly language: string }) =>
+            codeBlockRunnableCommand({
               code: block.code,
               language: block.language,
               streaming,
               markdown: liveMarkdown,
-            });
-            if (command !== null) onShellCommandPress(command);
-          },
+            }),
     [liveMarkdown, onShellCommandPress, streaming],
   );
 
@@ -1640,7 +1639,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
               }
             : undefined
         }
-        onCodeBlockPress={onCodeBlockPress}
+        blockCommand={blockCommand}
         shellBlockActions={shellBlockActions}
       />
       {quoteChoices.length > 0 && props.onCiteAssistantText ? (
@@ -1685,18 +1684,28 @@ function AssistantMarkdownBlocks(props: {
   readonly readAloud?:
     | { readonly id: string; readonly markdown: string; readonly readable: boolean }
     | undefined;
-  readonly onCodeBlockPress?:
-    | ((block: { readonly code: string; readonly language: string }) => void)
-    | undefined;
+  /** The command a code block runs; unset when none of this message's blocks can. */
+  readonly blockCommand?: CodeBlockCommandActions["commandFor"] | undefined;
   readonly shellBlockActions: ShellCommandBlockActions | null;
 }) {
   const m = useMessages();
-  // Where blocks run, `! cmd` blocks render as command blocks, as on the web, and inline
-  // commands open their actions when tapped.
-  const blockActions =
-    props.onCodeBlockPress && props.shellBlockActions?.actions.runCommand
-      ? props.shellBlockActions
-      : null;
+  const { blockCommand, shellBlockActions } = props;
+  const runCommand = shellBlockActions?.actions.runCommand;
+  // Where blocks run, `! cmd` blocks render as command blocks and shell blocks get Run, as on the
+  // web, and inline commands open their actions when tapped.
+  const blockActions = blockCommand && runCommand ? shellBlockActions : null;
+  const codeBlockCommands =
+    blockCommand && runCommand && shellBlockActions
+      ? { commandFor: blockCommand, onRun: runCommand, onMore: shellBlockActions.onMore }
+      : undefined;
+  // Without permission to run, a block has no Run; a tap still opens its other actions.
+  const onCodeBlockPress =
+    blockCommand && shellBlockActions
+      ? (block: { readonly code: string; readonly language: string }) => {
+          const command = blockCommand(block);
+          if (command !== null) shellBlockActions.onMore(command);
+        }
+      : undefined;
   const { blocks, definitions } = useMemo(() => {
     const blocks = splitMarkdownDetails(props.markdown, m).map((block) =>
       block.kind === "details"
@@ -1775,7 +1784,8 @@ function AssistantMarkdownBlocks(props: {
             : undefined,
           ...props.linkHandlers,
           renderImage: props.renderImage,
-          onCodeBlockPress: props.onCodeBlockPress,
+          onCodeBlockPress,
+          codeBlockCommands,
         };
         return props.readAloud ? (
           <ReadAloudMarkdownText
@@ -2633,6 +2643,7 @@ function renderFeedEntry(
             onUseArtifactTemplate={props.onUseArtifactTemplate}
             renderImage={props.renderMarkdownImage}
             skills={props.skills}
+            shellBlockActions={props.shellBlockActions}
           />
         </MarkdownImageAvailableWidthContext>
         {entry.text.trim().length > 0 ? (
