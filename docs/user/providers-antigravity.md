@@ -23,6 +23,8 @@ Supported Gemini models take video directly. Audio requires a compatible runtime
 
 For native `/goal`, **Stop** interrupts work. Tell Antigravity to drop the goal before starting another task.
 
+Messages sent while Antigravity works join the running turn. While it waits on an approval or question, your message is queued and sent after the turn.
+
 ## Multiple accounts and removal
 
 Add a separate Antigravity instance in **Settings → Providers** for each Google account (runtimes are shared on disk).
