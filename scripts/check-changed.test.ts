@@ -319,6 +319,8 @@ it("reports a failing exec step with its output", () => {
     "install",
     "--lockfile-only",
     "--ignore-scripts",
+    "--",
+    "--config.strict-peer-dependencies=false",
   ]);
   expect(install?.cwd).not.toBe(project.root);
   expect(result.stdout + result.stderr).toContain("fixture stdout: exec");
