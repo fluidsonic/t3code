@@ -75,6 +75,7 @@ import {
 import {
   Platform,
   Pressable,
+  StyleSheet,
   Text as RNText,
   useWindowDimensions,
   View,
@@ -83,10 +84,13 @@ import {
   type TextLayoutEvent,
 } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 
 import type { ThreadListProvider } from "../../state/thread-list-environments";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { useDoneMarkersEnabled } from "./thread-row-layout";
+import { THREAD_LIST_MOTION_MS } from "./threadListAnimations";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ThreadGroupIcon } from "./ThreadGroupEditSheet";
@@ -213,22 +217,22 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
   approval: {
     label: msg({ context: "thread status, waiting for approval" })`Approval`,
     icon: "exclamationmark.shield.fill",
-    className: "text-warning-foreground",
-    iconTintClassName: "accent-warning-foreground",
+    className: "text-adaptive-orange-500-400",
+    iconTintClassName: "accent-adaptive-orange-500-400",
   },
   input: {
     label: msg({ context: "thread status, waiting for user input" })`Input`,
     icon: "questionmark.circle.fill",
-    className: "text-adaptive-indigo-600-300",
-    iconTintClassName: "accent-adaptive-indigo-600-300",
+    className: "text-adaptive-orange-500-400",
+    iconTintClassName: "accent-adaptive-orange-500-400",
   },
   action: {
     label: msg({
       context: "thread status, the agent waits until the user does something outside the thread",
     })`Needs you`,
     icon: "person.crop.circle.badge.exclamationmark.fill",
-    className: "text-adaptive-indigo-600-300",
-    iconTintClassName: "accent-adaptive-indigo-600-300",
+    className: "text-adaptive-orange-500-400",
+    iconTintClassName: "accent-adaptive-orange-500-400",
   },
   request: {
     label: msg({ context: "thread status, a guest request is waiting" })`Request`,
@@ -263,8 +267,8 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
   limited: {
     label: msg({ context: "thread status, usage limit reached" })`Limited`,
     icon: "exclamationmark.circle.fill",
-    className: "text-warning-foreground",
-    iconTintClassName: "accent-warning-foreground",
+    className: "text-foreground-muted",
+    iconTintClassName: "accent-foreground-muted",
   },
 };
 // Android's Tabler glyphs fill 20 of their 24 units (the filled alarm only 18); SF Symbols and
@@ -354,7 +358,7 @@ export function ThreadRowStatus(props: {
           name="alarm.fill"
           size={WOKE_ICON_SIZE}
           tintColorClassName={
-            selected ? selectedThreadRowColors.iconTintClassName : "accent-adaptive-sky-600-400"
+            selected ? selectedThreadRowColors.iconTintClassName : "accent-foreground-muted"
           }
           type="monochrome"
           weight="semibold"
@@ -362,7 +366,7 @@ export function ThreadRowStatus(props: {
         <Text
           className={cn(
             "text-xs font-t3-bold",
-            selected ? selectedThreadRowColors.foregroundClassName : "text-adaptive-sky-600-400",
+            selected ? selectedThreadRowColors.foregroundClassName : "text-foreground-muted",
           )}
         >
           {gt({ context: "thread came back from snooze" })`Woke`}
@@ -485,6 +489,8 @@ type ThreadListShelfHeaderProps = {
   readonly count: number;
   readonly disabled?: boolean;
   readonly expanded: boolean;
+  /** One of its threads waits on the user, so the count stands out. */
+  readonly needsInput?: boolean;
   readonly onToggle: () => void;
   readonly pane?: "screen" | "sidebar";
 };
@@ -492,6 +498,53 @@ type ThreadListShelfHeaderProps = {
 const TRIAGE_MENU_ACTION_IDS = new Set(["select", "settle", "snooze", "unsettle", "unsnooze"]);
 
 const SHELF_COPY = {
+  pinned: {
+    label: msg({ context: "sidebar section" })`Pinned`,
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} pinned thread`,
+          other: part`${{ count }} pinned threads`,
+        },
+      )}`,
+    needsInput: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} pinned thread, needs input`,
+          other: part`${{ count }} pinned threads, some need input`,
+        },
+      )}`,
+    collapse: msg("Collapses the pinned threads."),
+    expand: msg("Expands the pinned threads."),
+  },
+  input: {
+    label: msg({ context: "sidebar section" })`Input needed`,
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} thread needs input`,
+          other: part`${{ count }} threads need input`,
+        },
+      )}`,
+    collapse: msg("Collapses the threads that need input."),
+    expand: msg("Expands the threads that need input."),
+  },
+  active: {
+    label: msg({ context: "sidebar section" })`Idle`,
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} idle thread`,
+          other: part`${{ count }} idle threads`,
+        },
+      )}`,
+    collapse: msg("Collapses the idle threads."),
+    expand: msg("Expands the idle threads."),
+  },
   working: {
     label: msg({ context: "thread list section" })`Working`,
     count: ({ count }: { count: number }) =>
@@ -539,40 +592,90 @@ function ThreadListShelfHeader(
   const m = useMessages();
   const copy = SHELF_COPY[props.kind];
   const sidebarPane = props.pane === "sidebar";
-  const textToneClassName = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
+  const textClassName = sidebarPane ? "text-drawer-foreground" : "text-foreground";
   return (
     <Pressable
       accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
-      accessibilityLabel={m(copy.count({ count: props.count }))}
+      accessibilityLabel={m(
+        (props.needsInput && "needsInput" in copy ? copy.needsInput : copy.count)({
+          count: props.count,
+        }),
+      )}
       accessibilityRole="button"
       accessibilityState={{
         disabled: props.disabled,
         expanded: props.expanded,
       }}
-      className={cn("min-h-8 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
+      className={cn(
+        "min-h-8 flex-row items-center gap-2",
+        sidebarPane
+          ? "border-drawer-foreground/[0.14] bg-drawer-foreground/[0.09]"
+          : "border-foreground/[0.14] bg-foreground/[0.09] px-5",
+      )}
       disabled={props.disabled}
       onPress={props.onToggle}
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => [
+        // Reaches past the pane's list gutter.
+        sidebarPane ? { marginHorizontal: -8, paddingHorizontal: 18.5 } : null,
+        {
+          opacity: pressed ? 0.6 : 1,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          // The next band's top line closes a collapsed one.
+          borderBottomWidth: props.expanded ? StyleSheet.hairlineWidth : 0,
+        },
+      ]}
     >
-      <Text
-        className={cn("min-w-0 flex-1 text-xs font-t3-medium", textToneClassName)}
-        numberOfLines={1}
-      >
+      <Text className={cn("shrink text-sm font-t3-semibold", textClassName)} numberOfLines={1}>
         {m(copy.label)}
       </Text>
-      <Text className={cn("shrink-0 text-xs tabular-nums", textToneClassName)}>{props.count}</Text>
+      <View className="flex-1" />
+      {props.needsInput ? (
+        <View className="min-w-5 items-center rounded-full bg-orange-600 px-1.5">
+          <Text className="text-2xs font-t3-bold tabular-nums text-white">{props.count}</Text>
+        </View>
+      ) : (
+        <Text className={cn("shrink-0 text-xs tabular-nums opacity-70", textClassName)}>
+          {props.count}
+        </Text>
+      )}
+      {/* Keyed, so a header view the list reuses for another section does not turn its chevron. */}
+      <ShelfChevron key={props.kind} expanded={props.expanded} sidebarPane={sidebarPane} />
+    </Pressable>
+  );
+}
+
+function ShelfChevron(props: { readonly expanded: boolean; readonly sidebarPane: boolean }) {
+  const angle = props.expanded ? 0 : -90;
+  const style = useAnimatedStyle(() => ({
+    transform: [
+      {
+        rotate: withTiming(`${angle}deg`, {
+          duration: THREAD_LIST_MOTION_MS,
+          reduceMotion: ReduceMotion.System,
+        }),
+      },
+    ],
+  }));
+  return (
+    <Reanimated.View style={style}>
       <SymbolView
         name="chevron.down"
         size={12}
         tintColorClassName={
-          sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
+          props.sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
         }
         type="monochrome"
-        style={{ transform: [{ rotate: props.expanded ? "0deg" : "-90deg" }] }}
       />
-    </Pressable>
+    </Reanimated.View>
   );
 }
+
+export const ThreadListSectionHeader = memo(function ThreadListSectionHeader({
+  section,
+  ...props
+}: ThreadListShelfHeaderProps & { readonly section: "pinned" | "input" | "active" }) {
+  return <ThreadListShelfHeader {...props} kind={section} />;
+});
 
 export const ThreadListWorkingShelfHeader = memo(function ThreadListWorkingShelfHeader(
   props: ThreadListShelfHeaderProps,
@@ -1477,7 +1580,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly variant: ThreadListVariant;
   readonly hasQueuedMessages?: boolean;
   readonly snoozed?: boolean;
-  readonly pinned?: boolean;
   readonly wokeAt: string | null;
   readonly snoozeWakeLabelText?: string;
   readonly timeLabel: string;
@@ -1577,7 +1679,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onToggleMultiSelect,
   } = props;
   const snoozedRow = props.snoozed === true;
-  const pinnedRow = props.pinned === true;
   const selectionMode = props.selectionMode === true;
   const multiSelected = selectionMode && props.multiSelected === true;
   const inFolder = variant === "folder";
@@ -1624,7 +1725,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
 
   const rawStatus = resolveThreadListStatus(thread);
   const status = resolveThreadListRowStatus(thread);
-  const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
+  const doneMarkers = useDoneMarkersEnabled();
+  const isUnread = doneMarkers && status === "ready" && threadHasUnseenCompletion(thread);
   const showsWoke = status === "ready" && props.wokeAt !== null;
   const liveSyncing = useAtomValue(staleThreadRowEnvironmentIdsAtom, (ids) =>
     ids.has(thread.environmentId),
@@ -1862,10 +1964,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               attributes: { disabled: props.canMoveDown !== true },
             } satisfies MenuAction,
           ]
-        : props.pinningSupported
-          ? [{ id: "arrange", title: gt`Arrange threads…`, image: "line.3.horizontal" }]
-          : [],
-    [gt, props.canMoveDown, props.canMoveUp, props.pinningSupported, props.reorderSupported],
+        : [],
+    [gt, props.canMoveDown, props.canMoveUp, props.reorderSupported],
   );
   const pinMenuItems = useMemo<MenuAction[]>(
     () =>
@@ -1945,7 +2045,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       ...(grouped ? [{ id: "group:remove", title: gt`Remove from group`, image: "minus" }] : []),
     ];
   }, [gt, props.canGroupThreads, props.threadGroups, thread.group]);
-  const canMarkUnread = canMarkThreadUnread(thread);
+  const canMarkUnread = doneMarkers && canMarkThreadUnread(thread);
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
       ...(canMarkUnread
@@ -2308,6 +2408,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     thread,
     canOperateThread,
     props.pinningSupported,
+    doneMarkers,
   );
   function swipeButton(id: typeof buttons.primary) {
     if (id === null) return null;
@@ -2426,7 +2527,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   };
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
-  const hasTopTrailing = Boolean(props.hasQueuedMessages || pinnedRow || hostPressure);
+  const hasTopTrailing = Boolean(props.hasQueuedMessages || hostPressure);
   const statusNode = pendingSync ? (
     <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
   ) : showsWoke ? (
@@ -2518,18 +2619,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         hasTopTrailing ? (
           <>
             {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
-            {pinnedRow ? (
-              <SymbolView
-                name="pin"
-                size={11}
-                tintColorClassName={
-                  selected
-                    ? selectedThreadRowColors.mutedIconTintClassName
-                    : rowAppearance.mutedIconTintClassName
-                }
-                type="monochrome"
-              />
-            ) : null}
             {hostPressure ? (
               <ThreadHostPressureIcon
                 note={hostPressure}
@@ -2789,18 +2878,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               />
             ) : null}
           </View>
-          {pinnedRow ? (
-            <SymbolView
-              name="pin"
-              size={11}
-              tintColorClassName={
-                selected
-                  ? selectedThreadRowColors.mutedIconTintClassName
-                  : rowAppearance.mutedIconTintClassName
-              }
-              type="monochrome"
-            />
-          ) : null}
           {hostPressure ? (
             <ThreadHostPressureIcon
               note={hostPressure}

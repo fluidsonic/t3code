@@ -56,7 +56,7 @@ export function SidebarRecentSearches(props: {
       id="sidebar-thread-search-results"
       role="listbox"
       aria-label={gt`Recent searches`}
-      className="flex flex-col gap-px"
+      className="flex flex-col"
     >
       {props.queries.map((query, index) => (
         <li
@@ -134,7 +134,7 @@ export function SidebarThreadSearchResults({
       id="sidebar-thread-search-results"
       role="listbox"
       aria-label={gt`Thread search results`}
-      className="flex flex-col gap-px"
+      className="flex flex-col"
       onMouseMove={props.onInteract}
       onPointerDown={props.onInteract}
       onWheel={props.onInteract}

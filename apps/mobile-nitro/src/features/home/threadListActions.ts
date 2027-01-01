@@ -18,7 +18,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, part, plural } from "gt-i18n";
 
 import { m } from "../../i18n/messages.ts";
-import { readPreferences } from "../../state/preferences.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentSession, readEnvironmentScope } from "../../state/server.ts";
@@ -218,19 +217,6 @@ async function runUndoPlan(
           return unsnoozeThread(thread);
         case "pin":
           return pinThread(thread, step.orderKey);
-        case "reorderActive": {
-          const result = await runAtomCommand(
-            appAtomRegistry,
-            threadEnvironment.reorderActive,
-            {
-              environmentId: thread.environmentId,
-              input: { threadId: thread.id, orderKey: step.orderKey },
-            },
-            { reportFailure: false },
-          );
-          if (result._tag === "Failure") throw Cause.squash(result.cause);
-          return true;
-        }
         case "snooze": {
           const title =
             action === "Snoozed"
@@ -765,12 +751,7 @@ export async function moveThread(input: Thread, direction: ThreadMoveDestination
   if (appAtomRegistry.get(steadyShellsHoldingAtom)) showLatestThreadRows();
   const holding = appAtomRegistry.get(steadyShellsHoldingEnvironmentIdsAtom);
   if (holding.has(thread.environmentId)) return false;
-  const section =
-    typeof direction === "object" && direction.section !== undefined
-      ? direction.section
-      : thread.pinnedAt != null
-        ? "pinned"
-        : "active";
+  const section = typeof direction === "object" ? (direction.section ?? "pinned") : "pinned";
   if (section === "settled") {
     if (!configLoaded(thread)) return false;
     appAtomRegistry.set(threadDropBusyAtom, true);
@@ -778,8 +759,7 @@ export async function moveThread(input: Thread, direction: ThreadMoveDestination
     appAtomRegistry.set(threadDropBusyAtom, false);
     return settled;
   }
-  const prefs = readPreferences();
-  if (section === "active" && (prefs.boringSidebarEnabled || prefs.workingShelfEnabled)) {
+  if (section === "active") {
     if (!configLoaded(thread)) return false;
     const lifecycle = threadDropLifecycle(thread, "active", new Date().toISOString());
     if (!lifecycle.unpin && !lifecycle.unsettle && !lifecycle.unsnooze) return false;
@@ -822,7 +802,6 @@ export async function moveThread(input: Thread, direction: ThreadMoveDestination
     ),
   })(threadKey(thread), direction);
   if (assignments === null) return false;
-  const lifecycle = threadDropLifecycle(thread, section, nowIso);
   const crossSection = !ordered.some(
     (row) => row.id === thread.id && row.environmentId === thread.environmentId,
   );
@@ -847,36 +826,30 @@ export async function moveThread(input: Thread, direction: ThreadMoveDestination
   const moved = await (async () => {
     if (crossSection) {
       const key = threadKey(thread);
-      if (section === "pinned") {
-        const orderKey = assignments.find(({ id }) => id === key)?.orderKey;
-        for (const kind of ["pin", "settle", "snooze"]) ThreadUndo.invalidate(kind, key);
-        const result = await runAtomCommand(
-          appAtomRegistry,
-          threadEnvironment.pin,
-          {
-            environmentId: thread.environmentId,
-            input: { threadId: thread.id, ...(orderKey === undefined ? {} : { orderKey }) },
-          },
-          { reportFailure: false },
+      const orderKey = assignments.find(({ id }) => id === key)?.orderKey;
+      for (const kind of ["pin", "settle", "snooze"]) ThreadUndo.invalidate(kind, key);
+      const result = await runAtomCommand(
+        appAtomRegistry,
+        threadEnvironment.pin,
+        {
+          environmentId: thread.environmentId,
+          input: { threadId: thread.id, ...(orderKey === undefined ? {} : { orderKey }) },
+        },
+        { reportFailure: false },
+      );
+      if (result._tag === "Failure") {
+        alert(
+          m(msg("Could not pin thread")),
+          failureText(result.cause, m(msg("The thread could not be pinned."))),
         );
-        if (result._tag === "Failure") {
-          alert(
-            m(msg("Could not pin thread")),
-            failureText(result.cause, m(msg("The thread could not be pinned."))),
-          );
-          return false;
-        }
-      } else {
-        if (lifecycle.unpin && !(await unpinThread(thread))) return false;
-        if (lifecycle.unsettle && !(await unsettleThread(thread))) return false;
-        if (lifecycle.unsnooze && !(await unsnoozeThread(thread))) return false;
+        return false;
       }
     }
-    const skipSelfPinned = crossSection && section === "pinned" && thread.pinnedAt == null;
+    const skipSelfPinned = crossSection && thread.pinnedAt == null;
     const filtered = skipSelfPinned
       ? assignments.filter(({ id }) => id !== threadKey(thread))
       : assignments;
-    return sendMoves(filtered, shellByKey, section, title, pending);
+    return sendMoves(filtered, shellByKey, title, pending);
   })();
   if (moved) pending?.complete();
   else pending?.cancel();
@@ -887,7 +860,6 @@ export async function moveThread(input: Thread, direction: ThreadMoveDestination
 async function sendMoves(
   assignments: ReadonlyArray<{ readonly id: string; readonly orderKey: string }>,
   shellByKey: ReadonlyMap<string, Thread>,
-  section: "pinned" | "active",
   title: string,
   pending: ReturnType<typeof beginPendingThreadOrder> | null,
 ) {
@@ -898,7 +870,7 @@ async function sendMoves(
     ThreadUndo.invalidate("pin", threadKey(target));
     const result = await runAtomCommand(
       appAtomRegistry,
-      section === "pinned" ? threadEnvironment.reorderPin : threadEnvironment.reorderActive,
+      threadEnvironment.reorderPin,
       {
         environmentId: target.environmentId,
         input: { threadId: target.id, orderKey: assignment.orderKey },
