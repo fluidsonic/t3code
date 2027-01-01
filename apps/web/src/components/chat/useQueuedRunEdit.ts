@@ -30,6 +30,12 @@ import {
   restoreAttachmentOnlyBootstrapPrompt,
   stripAttachmentOnlyBootstrapPrompt,
 } from "@t3tools/shared/composerContextReferences";
+import {
+  isShellCommandPrompt,
+  shellCommandFromPrompt,
+  shellCommandMessageText,
+} from "@t3tools/shared/shellCommand";
+import { composerPromptForMessage } from "@t3tools/client-runtime/user-shell-command";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffect, type RefObject } from "react";
 import { useAssetUrls } from "../../assets/assetUrls";
@@ -123,6 +129,14 @@ const isOwnedByEditDraft = (
   }
 };
 
+/** The text a queued edit saves; a command's is bare. A command stays one even without its `!`. */
+function queuedEditText(prompt: string, shellCommand: boolean): string {
+  if (!shellCommand) return trimMessageText(prompt);
+  return isShellCommandPrompt(prompt)
+    ? (shellCommandFromPrompt(prompt) ?? "")
+    : trimMessageText(prompt);
+}
+
 async function submitQueuedRunEdit(input: {
   readonly environmentId: EnvironmentId;
   readonly draftTarget: ComposerThreadTarget;
@@ -134,7 +148,7 @@ async function submitQueuedRunEdit(input: {
 }): Promise<string | null> {
   const m = await getMessages();
   const { environmentId, draftTarget, editing, content } = input;
-  const editText = trimMessageText(content.prompt);
+  const editText = queuedEditText(content.prompt, editing.shellCommand);
   const newAttachments = [...content.images, ...content.files];
   const uploadFiles = async (files: ReadonlyArray<ComposerFileAttachment>) => {
     const m = await getMessages();
@@ -207,8 +221,11 @@ async function submitQueuedRunEdit(input: {
       input: {
         threadId: editing.threadId,
         runId: editing.runId,
-        text: restoreAttachmentOnlyBootstrapPrompt(editText, uploads.length > 0),
+        text: editing.shellCommand
+          ? shellCommandMessageText(editText)
+          : restoreAttachmentOnlyBootstrapPrompt(editText, uploads.length > 0),
         ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
+        ...(editing.shellCommand ? { shellCommand: true } : {}),
         edit: {
           messageId: editing.messageId,
           attachments: uploads,
@@ -358,6 +375,10 @@ export function useQueuedRunEdit(input: {
     const context = message?.context;
     const referenced = new Set(collectInlineContextIds(sentText));
     const hydrated = hydrateQueuedEditContext({ threadId: activeThreadId, sentText, context });
+    const { prompt, shellMode } = composerPromptForMessage({
+      text: hydrated.text,
+      shellCommand: request.shellCommand,
+    });
     const run = serverProjection?.runs.find((run) => run.id === request.runId);
     const followsThreadSelection = message?.followsThreadSelection === true;
     const originalModelSelection = followsThreadSelection
@@ -367,7 +388,7 @@ export function useQueuedRunEdit(input: {
       const store = useComposerDraftStore.getState();
       store.clearComposerContent(target);
       store.clearDraftThread(target);
-      store.setPrompt(target, hydrated.text);
+      store.setPrompt(target, prompt, { shellMode });
       if (run && !followsThreadSelection)
         store.setModelSelection(target, run.modelSelection, {
           explicit: true,
@@ -384,7 +405,7 @@ export function useQueuedRunEdit(input: {
     }
     // Loading a record can relabel its chip, so the untouched edit is what the draft now holds.
     const hydratedDraft = resume ? null : useComposerDraftStore.getState().getComposerDraft(target);
-    const originalText = hydratedDraft?.prompt ?? hydrated.text;
+    const originalText = hydratedDraft?.prompt ?? prompt;
     const originalContextRecords = draftContextRecords(hydratedDraft ?? hydrated);
     // Only the prompt was saved. As in the composer, a file goes with its last chip; an image stays.
     const savedChipIds = resume ? new Set(collectInlineContextIds(savedDraft?.prompt ?? "")) : null;
@@ -409,6 +430,7 @@ export function useQueuedRunEdit(input: {
         followsThreadSelection,
         ...(originalModelSelection ? { originalModelSelection } : {}),
         originalAttachments: request.attachments,
+        shellCommand: request.shellCommand,
         existingAttachments,
         context,
         originalReplyContextId: hydrated.reply?.contextId,
@@ -504,6 +526,7 @@ export function useQueuedRunEdit(input: {
       messageId: savedEditMessage.id,
       text: savedEditMessage.text,
       attachments: savedEditMessage.attachments,
+      shellCommand: savedEditMessage.shellCommand === true,
     });
   }, [savedEditRun, savedEditMessage, activeThreadId, resumeBlocked, resumeEdit]);
 
@@ -642,6 +665,16 @@ export function useQueuedRunEdit(input: {
     ) {
       return;
     }
+    if (
+      editing.shellCommand &&
+      (newAttachments.length > 0 || queuedEditText(content.prompt, true).length === 0)
+    ) {
+      setThreadError(
+        editing.threadId,
+        m(msg("A command needs text and can't include attachments.")),
+      );
+      return;
+    }
     // The save's result decides the edit's fate, even if the run starts meanwhile.
     const finishSave = queuedRunEdits.startSave(editKey);
     if (finishSave === null) return;
@@ -718,6 +751,7 @@ export function useQueuedRunEdit(input: {
   return {
     editingRunId: editing?.runId ?? null,
     isEditing: editing !== null,
+    isEditingShellCommand: editing?.shellCommand === true,
     isSaving,
     draftTarget,
     editingAttachments,

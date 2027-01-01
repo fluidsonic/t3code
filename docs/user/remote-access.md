@@ -87,7 +87,7 @@ The original becomes read-only. Recent messages travel with the thread. Recreate
 
 In **Settings → Sharing & access** filter to the intended host first. Changes can affect every displayed environment. Revoke unused links and each session for a lost device. **Sign out all other clients** also ends unused pairing links and incoming machine links.
 
-Use `t3 pair --scope orchestration:read` to limit access. Repeat `--scope` for additional permissions. Re-pair to change them. **Account → T3 Connect → Deregister** or `t3 connect unlink` removes the host from Connect. Separately paired devices retain access.
+Use `t3 pair --scope orchestration:read` to limit access. Repeat `--scope` for additional permissions. Running `!` shell commands from the composer needs `terminal:operate`. Re-pair to change them. **Account → T3 Connect → Deregister** or `t3 connect unlink` removes the host from Connect. Separately paired devices retain access.
 
 For remote-only desktop use, disable **Settings → Environments → Local environment**.
 

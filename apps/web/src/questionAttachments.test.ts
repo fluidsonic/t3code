@@ -286,19 +286,23 @@ it.each(["failed send", "stopped question"] as const)(
     store.addImages(thread, newer);
 
     if (path === "failed send") {
-      restoreComposerDraft(thread, {
-        draftText: "Unsent",
-        messageText: "Unsent",
-        images: returning,
-        files: [],
-        attachments: returning,
-        terminalContexts: [],
-        previewAnnotations: [],
-        reviewComments: [],
-        threadContexts: [],
-        environmentContexts: [],
-        replyTo: null,
-      });
+      restoreComposerDraft(
+        thread,
+        {
+          draftText: "Unsent",
+          messageText: "Unsent",
+          images: returning,
+          files: [],
+          attachments: returning,
+          terminalContexts: [],
+          previewAnnotations: [],
+          reviewComments: [],
+          threadContexts: [],
+          environmentContexts: [],
+          replyTo: null,
+        },
+        { shellMode: false },
+      );
     } else {
       const request = RuntimeRequestId.make("stopped-full");
       store.addImages(

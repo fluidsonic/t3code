@@ -85,6 +85,7 @@ export interface EditingQueuedRun {
   readonly originalContextRecords: ReadonlyArray<ComposerContextRecord>;
   readonly originalPreviewAnnotations: HydratedQueuedEditContext["originalPreviewAnnotations"];
   readonly lossyAnnotationIds: HydratedQueuedEditContext["lossyAnnotationIds"];
+  readonly shellCommand: boolean;
 }
 
 // Keyed by the route thread, so an edit survives navigating away and back.
