@@ -13,6 +13,7 @@ import {
   type DesktopPreviewFavicon,
   type DesktopPreviewFindResultEvent,
   type DesktopPreviewOpenLinkEvent,
+  type DesktopPreviewTabShortcutEvent,
   type DesktopPreviewPointerEvent,
   type PreviewAnnotationPayload,
   type PreviewAnnotationRect,
@@ -22,8 +23,10 @@ import {
   type DesktopPreviewRecordingInputEvent,
   type DesktopPreviewScreenshotArtifact,
   type DesktopPreviewTabDefaults,
+  PREVIEW_TAB_SHORTCUT_COMMANDS,
 } from "@t3tools/contracts/ipc";
 import type { PreviewForwardedShortcut } from "@t3tools/contracts/keybindings";
+import { describePreviewCrash } from "@t3tools/contracts/preview";
 import type { PreviewAutomationLoadError } from "@t3tools/contracts/previewAutomation";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { matchesKeybindingShortcut, resolveEventKeys } from "@t3tools/shared/keybindings";
@@ -61,6 +64,7 @@ import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts"
 import {
   MENU_ACTION_CHANNEL,
   PREVIEW_ANNOTATION_VOICE_EVENT_CHANNEL,
+  PREVIEW_PICTURE_IN_PICTURE_CRASHED_CHANNEL,
   PREVIEW_PICTURE_IN_PICTURE_FRAME_CHANNEL,
 } from "../ipc/channels.ts";
 import * as DesktopBrowserHost from "./DesktopBrowserHost.ts";
@@ -101,6 +105,7 @@ export type PreviewNavStatus =
       title: string;
       code: number;
       description: string;
+      crashed?: true;
     };
 
 export interface PreviewTabState {
@@ -413,6 +418,12 @@ type RecordingInputListener = (event: DesktopPreviewRecordingInputEvent) => Effe
 type PointerEventListener = (event: DesktopPreviewPointerEvent) => Effect.Effect<void>;
 
 type OpenLinkListener = (event: DesktopPreviewOpenLinkEvent) => Effect.Effect<void>;
+type TabShortcutListener = (event: DesktopPreviewTabShortcutEvent) => Effect.Effect<void>;
+
+const isTabShortcutCommand = (
+  command: string,
+): command is DesktopPreviewTabShortcutEvent["command"] =>
+  (PREVIEW_TAB_SHORTCUT_COMMANDS as ReadonlyArray<string>).includes(command);
 
 type FindResultListener = (event: DesktopPreviewFindResultEvent) => Effect.Effect<void>;
 
@@ -434,6 +445,14 @@ const decodePageShortcutKeys = Schema.decodeUnknownOption(
     altKey: Schema.Boolean,
   }),
 );
+
+const CRASH_CAUSES: Readonly<Record<string, string>> = {
+  oom: "it ran out of memory",
+  killed: "its process was stopped",
+  "launch-failed": "its process could not start",
+};
+
+const describeCrash = (reason: string) => describePreviewCrash(CRASH_CAUSES[reason]);
 
 // about:blank inherits relaxed guest preferences; external editor schemes must reach the OS handler.
 const POPUP_PROTOCOLS = new Set(["http:", "https:"]);
@@ -609,8 +628,52 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     );
 
   let forwardedShortcuts: ReadonlyArray<PreviewForwardedShortcut> = [];
+  // Mirrors the zoom accelerators in DesktopApplicationMenu; a key added there belongs here too.
+  const isAppZoomChord = (input: Electron.Input) =>
+    input.type === "keyDown" &&
+    (hostPlatform === "darwin" ? input.meta : input.control) &&
+    !input.alt &&
+    (["=", "+", "-", "0"].includes(input.key) ||
+      ["Numpad0", "NumpadAdd", "NumpadSubtract"].includes(input.code));
+  const matchForwardedShortcut = (
+    keys: Parameters<typeof matchesKeybindingShortcut>[0],
+    allowDottedIFallback: boolean,
+  ) =>
+    // On Windows and Linux, Ctrl+Alt is AltGr, which types characters rather than shortcuts.
+    !(
+      hostPlatform !== "darwin" &&
+      keys.ctrlKey &&
+      keys.altKey &&
+      /^(?:[^a-zA-Z0-9]|Dead)$/u.test(keys.key)
+    )
+      ? forwardedShortcuts.find(({ shortcut }) =>
+          matchesKeybindingShortcut(
+            keys,
+            shortcut,
+            hostPlatform === "darwin" ? "MacIntel" : hostPlatform,
+            undefined,
+            allowDottedIFallback,
+          ),
+        )
+      : undefined;
+  const findForwardedShortcut = (keys: Parameters<typeof matchesKeybindingShortcut>[0]) =>
+    matchForwardedShortcut(keys, false) ??
+    (keys.key.toLowerCase() === "i\u0307" ? matchForwardedShortcut(keys, true) : undefined);
+  const findForwardedInputShortcut = (input: Electron.Input) =>
+    input.type === "keyDown" && !input.isComposing
+      ? findForwardedShortcut({
+          key: input.key,
+          code: input.code,
+          metaKey: input.meta,
+          ctrlKey: input.control,
+          shiftKey: input.shift,
+          altKey: input.alt,
+        })
+      : undefined;
   const annotationThemeRef = yield* Ref.make(DEFAULT_ANNOTATION_THEME);
   const annotationSendEnabled = new Map<string, boolean>();
+  // Crashed guests, so the load a reload or navigation starts can report the revive.
+  const crashedTabIds = new Set<string>();
   const mainWindowRef = yield* Ref.make<Option.Option<BrowserWindow>>(Option.none());
   const tabsRef = yield* SynchronizedRef.make<ReadonlyMap<string, PreviewTabState>>(new Map());
   const attachedRef = yield* Ref.make<ReadonlyMap<number, ManagedListeners>>(new Map());
@@ -618,6 +681,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const pointerEventListenersRef = yield* Ref.make<ReadonlySet<PointerEventListener>>(new Set());
   const openLinkListenersRef = yield* Ref.make<ReadonlySet<OpenLinkListener>>(new Set());
   const findResultListenersRef = yield* Ref.make<ReadonlySet<FindResultListener>>(new Set());
+  const tabShortcutListenersRef = yield* Ref.make<ReadonlySet<TabShortcutListener>>(new Set());
   const recordingInputListenersRef = yield* Ref.make<ReadonlySet<RecordingInputListener>>(
     new Set(),
   );
@@ -632,6 +696,22 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     ReadonlyMap<string, PictureInPictureSession>
   >(new Map());
   const pictureInPictureAspectRatiosRef = yield* Ref.make<ReadonlyMap<string, number>>(new Map());
+  // A crashed page paints nothing, so its separate window says so instead of freezing on the
+  // last frame, and takes the revived page's first frame even if it looks the same.
+  const showPictureInPictureCrash = Effect.fn("PreviewManager.showPictureInPictureCrash")(
+    function* (tabId: string) {
+      const window = (yield* SynchronizedRef.get(pictureInPictureSessionsRef)).get(tabId)?.window;
+      if (window && !window.isDestroyed())
+        window.webContents.send(PREVIEW_PICTURE_IN_PICTURE_CRASHED_CHANNEL);
+      yield* SynchronizedRef.update(frameCaptureSessionsRef, (sessions) => {
+        const current = sessions.get(tabId);
+        if (!current) return sessions;
+        return replaceMap(sessions, (copy) => {
+          copy.set(tabId, { ...current, lastPictureInPictureFingerprint: null });
+        });
+      });
+    },
+  );
   const pictureInPictureMutationSemaphore = yield* Semaphore.make(1);
   const closingTabIdsRef = yield* Ref.make<ReadonlySet<string>>(new Set());
   // Legacy tab capture is unsupported (electron/electron#44618); recording uses setDisplayMediaRequestHandler.
@@ -889,7 +969,13 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   });
 
   const deliverEvent = (
-    eventKind: "state-change" | "recording-input" | "pointer-event" | "open-link" | "find-result",
+    eventKind:
+      | "state-change"
+      | "recording-input"
+      | "pointer-event"
+      | "open-link"
+      | "find-result"
+      | "tab-shortcut",
     tabId: string,
     delivery: () => Effect.Effect<void>,
   ) =>
@@ -1302,6 +1388,19 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         ] as const;
       });
       if (Option.isSome(next)) yield* emitIfCurrent(tabId, next.value);
+      // The main frame loading again means a reload or navigation revived a crashed guest.
+      if (
+        computedNavStatus.kind === "Loading" &&
+        Option.isSome(next) &&
+        crashedTabIds.delete(tabId) &&
+        next.value.serverTab
+      ) {
+        browserHost.crashChanged(next.value.serverTab, null);
+        // DevTools closing on the dead page could not reconnect it to the server.
+        const sessions = yield* SynchronizedRef.get(controlSessionsRef);
+        if (!sessions.has(wc.id) && !wc.isDevToolsOpened())
+          runFork(restoreControlSession(tabId, wc));
+      }
     });
     const sync = () => runFork(syncState(true));
     const syncNavigation = () => runFork(syncState(false, true));
@@ -1354,6 +1453,32 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           ),
       );
       if (leave) event.preventDefault();
+    };
+    const rendererGone = (
+      _event: Electron.Event,
+      details: Electron.RenderProcessGoneDetails,
+    ): void => {
+      if (details.reason === "clean-exit") return;
+      const description = describeCrash(details.reason);
+      crashedTabIds.add(tabId);
+      runFork(
+        Effect.gen(function* () {
+          // The server first: it must not reconnect to the dead page in between.
+          const serverTab = (yield* SynchronizedRef.get(tabsRef)).get(tabId)?.serverTab;
+          if (serverTab) browserHost.crashChanged(serverTab, description);
+          yield* update(tabId, {
+            navStatus: {
+              kind: "LoadFailed",
+              url: wc.getURL(),
+              title: wc.getTitle(),
+              code: -1,
+              description,
+              crashed: true,
+            },
+          });
+          yield* showPictureInPictureCrash(tabId);
+        }),
+      );
     };
     const audioStateChanged = (
       event: Electron.Event<Electron.WebContentsAudioStateChangedEventParams>,
@@ -1656,45 +1781,13 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         syncMenuShortcuts(window.webContents, input);
       });
     };
-    const matchForwardedShortcut = (
-      keys: Parameters<typeof matchesKeybindingShortcut>[0],
-      allowDottedIFallback: boolean,
-    ) =>
-      !(
-        hostPlatform !== "darwin" &&
-        keys.ctrlKey &&
-        keys.altKey &&
-        /^(?:[^a-zA-Z0-9]|Dead)$/u.test(keys.key)
-      ) &&
-      forwardedShortcuts.find(({ shortcut }) =>
-        matchesKeybindingShortcut(
-          keys,
-          shortcut,
-          hostPlatform === "darwin" ? "MacIntel" : hostPlatform,
-          undefined,
-          allowDottedIFallback,
-        ),
-      );
-    const findForwardedShortcut = (keys: Parameters<typeof matchesKeybindingShortcut>[0]) =>
-      matchForwardedShortcut(keys, false) ??
-      (keys.key.toLowerCase() === "i\u0307" ? matchForwardedShortcut(keys, true) : undefined);
     const beforeInput = (event: Electron.Event, input: Electron.Input): void => {
       syncMenuShortcuts(wc, input);
       const host = wc.hostWebContents;
       const forwarded =
-        input.type === "keyDown" &&
-        !input.isComposing &&
-        host &&
-        !host.isDestroyed() &&
-        holdsKeyboardFocus(wc) &&
-        findForwardedShortcut({
-          key: input.key,
-          code: input.code,
-          metaKey: input.meta,
-          ctrlKey: input.control,
-          shiftKey: input.shift,
-          altKey: input.alt,
-        });
+        host && !host.isDestroyed() && holdsKeyboardFocus(wc)
+          ? findForwardedInputShortcut(input)
+          : undefined;
       if (
         hostPlatform !== "darwin" &&
         input.type === "keyDown" &&
@@ -1717,17 +1810,21 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         // left unhandled, so a focused iframe (e.g. Google Docs' input) keeps its own find or zoom.
         if (PAGE_FIRST_FORWARDED_COMMANDS.has(forwarded.command)) return;
         event.preventDefault();
-        if (!input.isAutoRepeat) {
-          if (
-            forwarded.command === "workspace.focusNext" ||
-            forwarded.command === "workspace.focusPrevious" ||
-            forwarded.command === "preview.focusUrl" ||
-            forwarded.command === "rightPanel.toggle" ||
-            forwarded.command === "thread.copyReference"
-          ) {
-            // DOM focus in the renderer cannot by itself release the guest's native keyboard focus.
-            host.focus();
-          }
+        if (input.isAutoRepeat) return;
+        if (
+          forwarded.command === "workspace.focusNext" ||
+          forwarded.command === "workspace.focusPrevious" ||
+          forwarded.command === "preview.focusUrl" ||
+          forwarded.command === "rightPanel.toggle" ||
+          forwarded.command === "thread.copyReference"
+        ) {
+          // DOM focus in the renderer cannot by itself release the guest's native keyboard focus.
+          host.focus();
+        }
+        // These act on this tab, which the app cannot tell from a menu action.
+        if (isTabShortcutCommand(forwarded.command)) {
+          runFork(emitTabShortcut({ tabId, command: forwarded.command }));
+        } else {
           host.send(MENU_ACTION_CHANNEL, forwarded.command);
         }
         return;
@@ -1755,7 +1852,11 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       if (Option.isNone(keys)) return;
       const forwarded = findForwardedShortcut(keys.value);
       if (!forwarded || !PAGE_FIRST_FORWARDED_COMMANDS.has(forwarded.command)) return;
-      host.send(MENU_ACTION_CHANNEL, forwarded.command);
+      if (isTabShortcutCommand(forwarded.command)) {
+        runFork(emitTabShortcut({ tabId, command: forwarded.command }));
+      } else {
+        host.send(MENU_ACTION_CHANNEL, forwarded.command);
+      }
     };
     yield* Scope.addFinalizer(
       scope,
@@ -1774,6 +1875,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         wc.off("did-fail-load", failed as never);
         wc.off("audio-state-changed", audioStateChanged);
         wc.off("found-in-page", foundInPage as never);
+        wc.off("render-process-gone", rendererGone);
         wc.off("did-create-window", windowCreated);
         wc.off("before-input-event", beforeInput);
         wc.off("before-mouse-event", beforeMouse);
@@ -1798,6 +1900,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         wc.on("did-fail-load", failed as never);
         wc.on("audio-state-changed", audioStateChanged);
         wc.on("found-in-page", foundInPage as never);
+        wc.on("render-process-gone", rendererGone);
         wc.ipc.on(HUMAN_INPUT_CHANNEL, humanInput);
         wc.ipc.on(RECORDING_INPUT_CHANNEL, recordingInput);
         wc.ipc.on(PAGE_UNHANDLED_SHORTCUT_CHANNEL, pageUnhandledShortcut);
@@ -1938,6 +2041,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   });
 
   const closeTabUnlocked = Effect.fn("PreviewManager.closeTabUnlocked")(function* (tabId: string) {
+    crashedTabIds.delete(tabId);
     if (!(yield* SynchronizedRef.get(tabsRef)).has(tabId)) return;
     clearPendingRecording(tabId);
     annotationSendEnabled.delete(tabId);
@@ -2430,7 +2534,9 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     yield* detachControlSession(wc.id);
     yield* attempt({ operation: "openDevTools", tabId, webContentsId: wc.id }, () => {
       wc.once("devtools-closed", () => {
-        if (!wc.isDestroyed()) runFork(restoreControlSession(tabId, wc));
+        // A crashed page answers no debugger; its revive reconnects it.
+        if (!wc.isDestroyed() && !crashedTabIds.has(tabId))
+          runFork(restoreControlSession(tabId, wc));
       });
       if (hostPlatform !== "darwin") {
         wc.once("devtools-opened", () => {
@@ -2748,9 +2854,17 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           annotating: () => Ref.getUnsafe(pickSessionsRef).has(tabId),
           flattenScreenshot: flattenScreenshotOntoWhite,
         });
+        // The page may have crashed while it attached, or before this same guest attaches again
+        // (e.g. when its DevTools close), and the server must know either way.
+        browserHost.crashChanged(
+          afterAttach.serverTab,
+          afterAttach.navStatus.kind === "LoadFailed" && afterAttach.navStatus.crashed
+            ? afterAttach.navStatus.description
+            : null,
+        );
         // CDP cannot recover a failure that happened before it attached.
         const { navStatus } = afterAttach;
-        if (navStatus.kind === "LoadFailed") {
+        if (navStatus.kind === "LoadFailed" && !navStatus.crashed) {
           browserHost.loadFailed(afterAttach.serverTab, {
             url: navStatus.url,
             code: navStatus.code,
@@ -3015,6 +3129,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     const captureSession = (yield* SynchronizedRef.get(frameCaptureSessionsRef)).get(tabId);
     if (!captureSession?.consumers.has("picture-in-picture") || captureSession.scope === null)
       return;
+    if (crashedTabIds.has(tabId)) return;
     const wc = yield* requireWebContents(tabId);
     const captureContext = { operation: "frameCapture.capturePage", tabId, webContentsId: wc.id };
     const image = yield* attemptPromise(captureContext, () => wc.capturePage()).pipe(
@@ -3373,6 +3488,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           );
         };
         const onDidFinishLoad = () => {
+          if (crashedTabIds.has(tabId)) {
+            runFork(showPictureInPictureCrash(tabId));
+            return;
+          }
           runFork(
             SynchronizedRef.update(frameCaptureSessionsRef, (sessions) => {
               const current = sessions.get(tabId);
@@ -3404,6 +3523,27 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               });
             }
             pipWebContents.on("did-finish-load", onDidFinishLoad);
+            // A macOS panel does not become the key window when clicked, so its keys would
+            // keep going to the main window.
+            pipWebContents.on("input-event", (_event, input) => {
+              if (input.type === "mouseDown" && !pictureInPictureWindow.isFocused()) {
+                pictureInPictureWindow.focus();
+              }
+            });
+            // The window shows this tab's page, so its tab shortcuts act on the tab;
+            // the app menu would otherwise take them, e.g. zooming the main window.
+            pipWebContents.on("before-input-event", (event, input) => {
+              const forwarded = findForwardedInputShortcut(input);
+              if (forwarded && isTabShortcutCommand(forwarded.command)) {
+                event.preventDefault();
+                if (!input.isAutoRepeat) {
+                  runFork(emitTabShortcut({ tabId, command: forwarded.command }));
+                }
+              } else if (isAppZoomChord(input)) {
+                // e.g. Cmd+Shift+=, or a zoom key the person unbound from the tab.
+                event.preventDefault();
+              }
+            });
           },
         ).pipe(
           Effect.onError(() =>
@@ -3901,6 +4041,20 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       if (tab) yield* update(tab.tabId, { viewerSize: viewer.size });
     },
   );
+
+  // The server waits for a revive after asking for a reload, so a tab whose page needs none, or
+  // that is gone, answers at once.
+  const reloadDetachedTab = Effect.fn("PreviewManager.reloadDetachedTab")(function* (
+    key: DesktopBrowserHost.DesktopBrowserTabKey,
+  ) {
+    const tab = [...(yield* SynchronizedRef.get(tabsRef)).values()].find(
+      (candidate) =>
+        candidate.serverTab?.threadId === key.threadId && candidate.serverTab.tabId === key.tabId,
+    );
+    const wc = tab?.webContentsId == null ? undefined : webContents.fromId(tab.webContentsId);
+    if (wc && !wc.isDestroyed() && wc.isCrashed()) wc.reload();
+    else browserHost.crashChanged(key, null);
+  });
   let browserHostStarted = false;
   // Subscribes before the attach that follows, so no event falls between the two.
   const listenToBrowserHost = Effect.suspend(() => {
@@ -3912,11 +4066,22 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         browserHost.pointers.pipe(Stream.runForEach(emitAgentPointer), listen),
         browserHost.painting.pipe(Stream.runForEach(updateServerTabCapturing), listen),
         browserHost.viewerSizes.pipe(Stream.runForEach(updateServerTabViewerSize), listen),
+        browserHost.detachedReloads.pipe(Stream.runForEach(reloadDetachedTab), listen),
       ],
       { discard: true },
     );
   });
 
+  const emitTabShortcut = Effect.fn("PreviewManager.emitTabShortcut")(function* (
+    event: DesktopPreviewTabShortcutEvent,
+  ) {
+    const listeners = yield* Ref.get(tabShortcutListenersRef);
+    yield* Effect.forEach(
+      listeners,
+      (listener) => deliverEvent("tab-shortcut", event.tabId, () => listener(event)),
+      { discard: true },
+    );
+  });
   const emitOpenLink = Effect.fn("PreviewManager.emitOpenLink")(function* (
     event: DesktopPreviewOpenLinkEvent,
   ) {
@@ -3960,6 +4125,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         Ref.set(pointerEventListenersRef, new Set()),
         Ref.set(openLinkListenersRef, new Set()),
         Ref.set(findResultListenersRef, new Set()),
+        Ref.set(tabShortcutListenersRef, new Set()),
         Ref.set(recordingInputListenersRef, new Set()),
       ],
       { discard: true },
@@ -4015,6 +4181,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     subscribeOpenLinks: (listener: OpenLinkListener) => subscribe(openLinkListenersRef, listener),
     subscribeFindResults: (listener: FindResultListener) =>
       subscribe(findResultListenersRef, listener),
+    subscribeTabShortcuts: (listener: TabShortcutListener) =>
+      subscribe(tabShortcutListenersRef, listener),
     subscribeRecordingInputs: (listener: RecordingInputListener) =>
       subscribe(recordingInputListenersRef, listener),
     subscribeStateChanges: (listener: Listener) => subscribe(listenersRef, listener),
@@ -4293,6 +4461,9 @@ export class PreviewManager extends Context.Service<
     readonly subscribeFindResults: (
       listener: FindResultListener,
     ) => Effect.Effect<void, never, Scope.Scope>;
+    readonly subscribeTabShortcuts: (
+      listener: TabShortcutListener,
+    ) => Effect.Effect<void, never, Scope.Scope>;
     readonly subscribeRecordingInputs: (
       listener: RecordingInputListener,
     ) => Effect.Effect<void, never, Scope.Scope>;
@@ -4447,6 +4618,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     subscribePointerEvents: operations.subscribePointerEvents,
     subscribeOpenLinks: operations.subscribeOpenLinks,
     subscribeFindResults: operations.subscribeFindResults,
+    subscribeTabShortcuts: operations.subscribeTabShortcuts,
     subscribeRecordingInputs: operations.subscribeRecordingInputs,
   });
 }).pipe(Effect.withSpan("PreviewManager.make"));
