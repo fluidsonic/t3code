@@ -8339,5 +8339,12 @@
   "090873a9148d7a14": "Använd högst 48 tecken.",
   "e16b34af251301d1": "Ett annat tema har redan det namnet.",
   "b1735c6043d3add0": ["Ange en färg, till exempel ", ["example"], "."],
-  "3bc863e1b606f92e": "Klistra in JSON"
+  "3bc863e1b606f92e": "Klistra in JSON",
+  "dff62358214c4f06": "Fäll ut godkännande",
+  "82f00641ec7dd22c": "Fäll ihop godkännande",
+  "c9abb1f1d73b02f5": "Godkännande av kommando",
+  "477d148a74f0ac47": "Godkännande av filändring",
+  "869abeccaab20e89": "Godkännande av filläsning",
+  "aeb4576691e3b4e5": "Godkännande av appbehörighet",
+  "d59f43c16eeb635a": "Godkännande av appåtkomst"
 }

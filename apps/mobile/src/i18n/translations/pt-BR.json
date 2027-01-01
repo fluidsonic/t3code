@@ -8537,5 +8537,12 @@
   "090873a9148d7a14": "Use no máximo 48 caracteres.",
   "e16b34af251301d1": "Outro tema já tem este nome.",
   "b1735c6043d3add0": ["Insira uma cor, como ", ["example"], "."],
-  "3bc863e1b606f92e": "Colar JSON"
+  "3bc863e1b606f92e": "Colar JSON",
+  "dff62358214c4f06": "Expandir aprovação",
+  "82f00641ec7dd22c": "Recolher aprovação",
+  "c9abb1f1d73b02f5": "Aprovação de comando",
+  "477d148a74f0ac47": "Aprovação de alteração de arquivo",
+  "869abeccaab20e89": "Aprovação de leitura de arquivo",
+  "aeb4576691e3b4e5": "Aprovação de permissão do app",
+  "d59f43c16eeb635a": "Aprovação de acesso do app"
 }
