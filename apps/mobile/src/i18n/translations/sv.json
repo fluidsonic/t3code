@@ -8346,5 +8346,7 @@
   "477d148a74f0ac47": "Godkännande av filändring",
   "869abeccaab20e89": "Godkännande av filläsning",
   "aeb4576691e3b4e5": "Godkännande av appbehörighet",
-  "d59f43c16eeb635a": "Godkännande av appåtkomst"
+  "d59f43c16eeb635a": "Godkännande av appåtkomst",
+  "db5d0382aa7f6542": "Gruppera nya trådar automatiskt",
+  "7ac88c5ea3254674": "Förgreningar och trådar som en agent startar läggs i gruppen för tråden de kom från. När det är av startar de utan grupp."
 }

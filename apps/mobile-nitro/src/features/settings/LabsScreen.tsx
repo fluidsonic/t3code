@@ -38,6 +38,7 @@ interface LabsEnvironment {
 type MachineBetaSetting =
   | "deleteOldToolCalls"
   | "threadGroupsEnabled"
+  | "threadGroupsAutoJoin"
   | "backgroundCompactionEnabled";
 
 const updateSettings = (environmentId: EnvironmentId, patch: ServerSettingsPatch) =>
@@ -71,6 +72,7 @@ export function LabsScreen() {
   const threadGroups = environments.filter(
     (entry) => entry.config.environment.capabilities.threadGroups,
   );
+  const autoJoin = threadGroups.filter((entry) => entry.config.settings.threadGroupsEnabled);
   const oldToolCalls = environments.filter(
     (entry) => entry.config.environment.capabilities.deleteOldToolCalls === true,
   );
@@ -90,6 +92,25 @@ export function LabsScreen() {
               key={entry.environmentId}
               environment={entry}
               setting="threadGroupsEnabled"
+            />
+          ))}
+        </GroupedSection>
+      )}
+      {autoJoin.length === 0 ? null : (
+        <GroupedSection
+          key="groups-auto-join"
+          title={m(msg`Beta: ${{ feature: m(msg("Group new threads automatically")) }}`)}
+          footer={m(
+            msg(
+              "Forks and threads an agent starts join the group of the thread they came from. Off, they start ungrouped.",
+            ),
+          )}
+        >
+          {autoJoin.map((entry) => (
+            <MachineBetaRow
+              key={entry.environmentId}
+              environment={entry}
+              setting="threadGroupsAutoJoin"
             />
           ))}
         </GroupedSection>

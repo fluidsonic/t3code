@@ -7989,6 +7989,7 @@
   "de02a440be900529": "Los hilos que archivas siguen aquí y se pueden restaurar en cualquier momento.",
   "478049513e5dde48": "Archiva un hilo",
   "f0e943bdf993c7da": "Desde su menú en la barra lateral.",
+  "3dfdafc46573e75b": "Hilos actuales",
   "96e36e0333af5535": "Hilos resueltos",
   "ce399c8daf2eb57c": "Quitado de Resueltos.",
   "5792186af998d39a": ["Archivado ", { "i": 1, "v": "v" }, " · Creado ", { "i": 2, "v": "v" }],
@@ -10061,6 +10062,10 @@
   "dc07aa37cbf0c321": "Agrupación de proyectos",
   "2d56fec612cd7754": "Restablecer el orden de proyectos al valor predeterminado",
   "a5169b903d6a9126": "Restablecer la sección En curso al valor predeterminado",
+  "19ac956b6262af35": "Sugerencias de la paleta de comandos",
+  "193267c3d1e1b19f": "Restablecer las sugerencias de la paleta de comandos al valor predeterminado",
+  "81217c7523272b48": "Al buscar en la paleta de comandos, muestra también opciones de sus menús, como un tema o un proyecto donde iniciar un hilo.",
+  "d1b2266aa61c0553": "cmd k buscar submenú opciones anidadas sugerencias ocultar",
   "3ab816eed991790d": "Confirmaciones",
   "4eb6ec087020ac5a": "Restablecer la confirmación al desfijar al valor predeterminado",
   "9bbc5272ef9e9c14": "Confirmar al desfijar hilos",
@@ -13296,5 +13301,8 @@
   "b6a3887f9f88accc": ["Mixto · conectado en ", ["count"], " de ", ["total"]],
   "48f84d1e9a268072": ["Mixto · sesión iniciada en ", ["count"], " de ", ["total"]],
   "e093287cf174e3bb": "Sin permiso para cambiarlo",
-  "2b2a670d42a82cb0": "Desactivado"
+  "2b2a670d42a82cb0": "Desactivado",
+  "db5d0382aa7f6542": "Agrupar hilos nuevos automáticamente",
+  "7ac88c5ea3254674": "Las bifurcaciones y los hilos que inicia un agente se unen al grupo del hilo del que salen. Si está desactivado, empiezan sin grupo.",
+  "9d3c54bd16d5f8e7": "beta grupos de hilos automático unir bifurcaciones hilos iniciados por el agente sin grupo"
 }

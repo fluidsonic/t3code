@@ -8580,5 +8580,7 @@
   "477d148a74f0ac47": "Aprobación de cambio de archivo",
   "869abeccaab20e89": "Aprobación de lectura de archivo",
   "aeb4576691e3b4e5": "Aprobación de permiso de app",
-  "d59f43c16eeb635a": "Aprobación de acceso de app"
+  "d59f43c16eeb635a": "Aprobación de acceso de app",
+  "db5d0382aa7f6542": "Agrupar hilos nuevos automáticamente",
+  "7ac88c5ea3254674": "Las bifurcaciones y los hilos que inicia un agente se unen al grupo del hilo del que salen. Si está desactivado, empiezan sin grupo."
 }
