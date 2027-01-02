@@ -6,7 +6,7 @@ Web and mobile stream tabs from the [host](./remote-access.md#browser-host-setup
 
 ## Agent browser access
 
-**Settings → Browser → Agent browser access** applies to the next agent session for the environment or project. Turning it off leaves explicit [Claude in Chrome](./providers-claude.md#claude-in-chrome) settings intact. Choose **Take control** before interacting with an agent's tab, then release it to resume.
+**Settings → Browser → Agent browser access** applies to the next agent session for the environment or project. When it is off, agents get neither the browser tools nor any instructions about them, so they use whatever other browser automation you have set up. Turning it off leaves explicit [Claude in Chrome](./providers-claude.md#claude-in-chrome) settings intact. Choose **Take control** before interacting with an agent's tab, then release it to resume.
 
 ## Import browser sessions
 

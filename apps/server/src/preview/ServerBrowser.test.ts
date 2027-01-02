@@ -67,6 +67,8 @@ const fakeContextsLayer = Layer.succeed(ServerBrowser.ServerBrowserContextsProvi
     },
     async connectDesktopPage(endpoint: string) {
       if (realDesktopPage) return realDesktopPage();
+      if (desktopCrashes.has(endpoint.slice("ws://desktop/".length)))
+        throw new Error("A crashed desktop page answers nothing.");
       const context = makeContext(undefined, desktopPageUrl);
       context.page.viewportSize.mockReturnValue(null);
       const setup = desktopSetup;
@@ -175,104 +177,118 @@ function fileChooserElement(accept: string) {
 }
 
 function makeContext(onClose?: (context: BrowserContext) => void, initialUrl = "about:blank") {
-  const events = new NodeEvents.EventEmitter();
   const sessions: ReturnType<typeof makeSession>[] = [];
-  let url = initialUrl;
-  let viewport: ReturnType<Page["viewportSize"]> = { width: 1280, height: 800 };
   const cssViewport = { width: 1920, height: 1080 };
-  let closed = false;
   let contextClosed = false;
-  const page = {
-    on: (name: string, callback: (...args: unknown[]) => void) => events.on(name, callback),
-    once: (name: string, callback: (...args: unknown[]) => void) => events.once(name, callback),
-    off: (name: string, callback: (...args: unknown[]) => void) => events.off(name, callback),
-    emit: (name: string, ...args: unknown[]) => events.emit(name, ...args),
-    emitAsync: (name: string, ...args: unknown[]) =>
-      Promise.all(events.listeners(name).map((listener) => listener(...args))),
-    setDefaultTimeout: vi.fn(),
-    setDefaultNavigationTimeout: vi.fn(),
-    context: () => context,
-    mainFrame: () => page,
-    frames: () => [page],
-    url: () => url,
-    commit: (next: string) => {
-      url = next;
-    },
-    title: vi.fn(async () => "test page"),
-    viewportSize: vi.fn(() => viewport),
-    setViewportSize: vi.fn(async (size: typeof viewport) => {
-      viewport = size;
-    }),
-    goto: vi.fn(async (next: string, _options?: { timeout?: number; waitUntil?: string }) => {
-      const pending = initialNavigation;
-      initialNavigation = null;
-      await pending?.();
-      url = next;
-      events.emit("load");
-    }),
-    goBack: vi.fn(async () => {}),
-    goForward: vi.fn(async () => {}),
-    reload: vi.fn(async () => {}),
-    emulateMedia: vi.fn(async () => {}),
-    waitForLoadState: vi.fn(async (_state?: string, _options?: { timeout?: number }) => {}),
-    consoleMessages: vi.fn(async () => []),
-    pageErrors: vi.fn(async () => []),
-    evaluate: vi.fn(async (script?: unknown) =>
-      String(script).includes("getEntriesByType")
-        ? []
-        : { url, title: "test page", loading: false, visibleText: "delete" },
-    ),
-    ariaSnapshot: vi.fn(async () => '- button "delete" [ref=e1]'),
-    locator: vi.fn((): unknown => {
-      throw new Error("Unexpected locator action");
-    }),
-    isClosed: () => closed,
-    // Models Playwright: unload handlers always run, but `beforeunload` only with
-    // `runBeforeUnload`, and a guarding page stays open behind a `beforeunload` dialog.
-    beforeUnload: "none" as "none" | "listen" | "guard",
-    unloadEvents: [] as string[],
-    beforeUnloadDialog: null as null | {
-      accept: ReturnType<typeof vi.fn>;
-      dismiss: ReturnType<typeof vi.fn>;
-    },
-    // Set to hold the page open after `beforeunload` until resolved, as Playwright's
-    // `runBeforeUnload` close resolves before the page actually closes.
-    unloadGate: null as PromiseWithResolvers<void> | null,
-    pagehideBinding: null as (() => void) | null,
-    pagehideWatched: Promise.withResolvers<void>(),
-    close: vi.fn(async (options?: { runBeforeUnload?: boolean }) => {
-      if (closed) return;
-      const finish = () => {
+  const makePage = (startUrl: string) => {
+    const events = new NodeEvents.EventEmitter();
+    let url = startUrl;
+    let viewport: ReturnType<Page["viewportSize"]> = { width: 1280, height: 800 };
+    let closed = false;
+    const page = {
+      on: (name: string, callback: (...args: unknown[]) => void) => events.on(name, callback),
+      once: (name: string, callback: (...args: unknown[]) => void) => events.once(name, callback),
+      off: (name: string, callback: (...args: unknown[]) => void) => events.off(name, callback),
+      emit: (name: string, ...args: unknown[]) => events.emit(name, ...args),
+      emitAsync: (name: string, ...args: unknown[]) =>
+        Promise.all(events.listeners(name).map((listener) => listener(...args))),
+      setDefaultTimeout: vi.fn(),
+      setDefaultNavigationTimeout: vi.fn(),
+      context: () => context,
+      mainFrame: () => page,
+      frames: () => [page],
+      url: () => url,
+      commit: (next: string) => {
+        url = next;
+      },
+      title: vi.fn(async () => "test page"),
+      viewportSize: vi.fn(() => viewport),
+      setViewportSize: vi.fn(async (size: typeof viewport) => {
+        viewport = size;
+      }),
+      goto: vi.fn(async (next: string, _options?: { timeout?: number; waitUntil?: string }) => {
+        const pending = initialNavigation;
+        initialNavigation = null;
+        await pending?.();
+        url = next;
+        events.emit("load");
+      }),
+      goBack: vi.fn(async () => {}),
+      goForward: vi.fn(async () => {}),
+      reload: vi.fn(async () => {}),
+      emulateMedia: vi.fn(async () => {}),
+      waitForLoadState: vi.fn(async (_state?: string, _options?: { timeout?: number }) => {}),
+      consoleMessages: vi.fn(async () => []),
+      pageErrors: vi.fn(async () => []),
+      evaluate: vi.fn(async (script?: unknown) =>
+        String(script).includes("getEntriesByType")
+          ? []
+          : { url, title: "test page", loading: false, visibleText: "delete" },
+      ),
+      ariaSnapshot: vi.fn(async () => '- button "delete" [ref=e1]'),
+      locator: vi.fn((): unknown => {
+        throw new Error("Unexpected locator action");
+      }),
+      isClosed: () => closed,
+      // Models Playwright: unload handlers always run, but `beforeunload` only with
+      // `runBeforeUnload`, and a guarding page stays open behind a `beforeunload` dialog.
+      beforeUnload: "none" as "none" | "listen" | "guard",
+      unloadEvents: [] as string[],
+      beforeUnloadDialog: null as null | {
+        accept: ReturnType<typeof vi.fn>;
+        dismiss: ReturnType<typeof vi.fn>;
+      },
+      // Set to hold the page open after `beforeunload` until resolved, as Playwright's
+      // `runBeforeUnload` close resolves before the page actually closes.
+      unloadGate: null as PromiseWithResolvers<void> | null,
+      pagehideBinding: null as (() => void) | null,
+      pagehideWatched: Promise.withResolvers<void>(),
+      close: vi.fn(async (options?: { runBeforeUnload?: boolean }) => {
         if (closed) return;
-        page.unloadEvents.push("pagehide");
-        page.pagehideBinding?.();
-        page.unloadEvents.push("visibilitychange");
-        closed = true;
-        events.emit("close");
-      };
-      if (!options?.runBeforeUnload || page.beforeUnload === "none") return finish();
-      page.unloadEvents.push("beforeunload");
-      if (page.beforeUnload === "listen" && page.unloadGate) {
-        void page.unloadGate.promise.then(finish);
-        return;
-      }
-      if (page.beforeUnload === "listen") return finish();
-      const dialog = {
-        type: () => "beforeunload",
-        message: () => "",
-        defaultValue: () => "",
-        accept: vi.fn(async () => finish()),
-        dismiss: vi.fn(async () => {}),
-      };
-      page.beforeUnloadDialog = dialog;
-      events.emit("dialog", dialog);
-    }),
+        const finish = () => {
+          page.unloadEvents.push("pagehide");
+          page.pagehideBinding?.();
+          page.unloadEvents.push("visibilitychange");
+          closed = true;
+          events.emit("close");
+        };
+        if (!options?.runBeforeUnload || page.beforeUnload === "none") return finish();
+        page.unloadEvents.push("beforeunload");
+        if (page.beforeUnload === "listen" && page.unloadGate) {
+          void page.unloadGate.promise.then(finish);
+          return;
+        }
+        if (page.beforeUnload === "listen") return finish();
+        const dialog = {
+          type: () => "beforeunload",
+          message: () => "",
+          defaultValue: () => "",
+          accept: vi.fn(async () => finish()),
+          dismiss: vi.fn(async () => {}),
+        };
+        page.beforeUnloadDialog = dialog;
+        events.emit("dialog", dialog);
+      }),
+    };
+    return page;
   };
+  const page = makePage(initialUrl);
+  const pages = [page];
+  let firstPage = true;
   const context = {
     page,
+    pages,
     sessions,
     cssViewport,
-    newPage: async () => page as unknown as Page,
+    newPage: async () => {
+      if (firstPage) {
+        firstPage = false;
+        return page as unknown as Page;
+      }
+      const next = makePage("about:blank");
+      pages.push(next);
+      return next as unknown as Page;
+    },
     grantPermissions: vi.fn(async () => {}),
     newCDPSession: async (_target: unknown) => {
       const session = makeSession(cssViewport);
@@ -295,7 +311,7 @@ function makeContext(onClose?: (context: BrowserContext) => void, initialUrl = "
       if (contextClosed) return;
       contextClosed = true;
       context.closing.resolve();
-      await page.close();
+      for (const current of pages) await current.close();
       onClose?.(context as unknown as BrowserContext);
     }),
   };
@@ -411,6 +427,17 @@ const shownDesktopTabs = new (class extends Set<string> {
   }
 })();
 const releasedDesktopTabs: Array<string> = [];
+// What the desktop channel remembers of each tab's unrevived crash.
+const desktopCrashes = new Map<string, string>();
+const crashDesktop = (key: { threadId: string; tabId: string }, message: string | null) => {
+  if (message === null) desktopCrashes.delete(key.tabId);
+  else desktopCrashes.set(key.tabId, message);
+  desktopDetaches.emit("crash", { key, message });
+};
+const reloadedDesktopTabs: Array<string> = [];
+// Whether a reload the server asks for revives the page, as a crashed page's normally does.
+let desktopReloadRevives = true;
+let desktopReloadRequested = Promise.withResolvers<void>();
 const desktopConnections: Array<{
   endpoint: string;
   context: ReturnType<typeof makeContext>;
@@ -492,6 +519,30 @@ const dependencies = Layer.mergeAll(
     pointer: () => Effect.void,
     viewerSize: () => Effect.void,
     turn: () => Effect.void,
+    // The desktop reloads the crashed page, and it comes back.
+    reload: (key) =>
+      Effect.sync(() => {
+        reloadedDesktopTabs.push(key.tabId);
+        desktopReloadRequested.resolve();
+        if (desktopReloadRevives) crashDesktop(key, null);
+      }),
+    crashOf: (key) => desktopCrashes.get(key.tabId),
+    crashes: Stream.callback<{
+      key: { threadId: string; tabId: string };
+      message: string | null;
+    }>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const onCrash = (crash: {
+            key: { threadId: string; tabId: string };
+            message: string | null;
+          }) => Queue.offerUnsafe(queue, crash);
+          desktopDetaches.on("crash", onCrash);
+          return onCrash;
+        }),
+        (onCrash) => Effect.sync(() => desktopDetaches.off("crash", onCrash)),
+      ),
+    ),
   }),
   PreviewAgentActivity.layer,
   fakeContextsLayer,
@@ -569,6 +620,10 @@ beforeEach(() => {
   desktopDetachReady = Promise.withResolvers<void>();
   desktopReleased = Promise.withResolvers<void>();
   releasedDesktopTabs.length = 0;
+  desktopCrashes.clear();
+  reloadedDesktopTabs.length = 0;
+  desktopReloadRevives = true;
+  desktopReloadRequested = Promise.withResolvers<void>();
   desktopConnections.length = 0;
 });
 
@@ -881,6 +936,185 @@ it.effect("navigate fails when the page never commits within its timeout", () =>
       expect(error).toMatchObject({ _tag: "PreviewAutomationTimeoutError", timeoutMs: 4_000 });
     }),
   ).pipe(Effect.provide(layer)),
+);
+
+it.effect("a crashed tab stays open and tells agents it crashed", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, broker, tabId } = yield* ready;
+      const manager = yield* Manager.PreviewManager;
+      const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
+      const events = yield* manager.subscribeEvents;
+
+      contexts[0]!.page.emit("crash");
+      // Before the fix, the crash closed the tab.
+      let event = yield* PubSub.take(events);
+      while (event.type !== "failed" && event.type !== "closed") event = yield* PubSub.take(events);
+      expect(event.type).toBe("failed");
+
+      const failure = yield* broker
+        .invoke<PreviewAutomationSnapshot>({ scope, tabId, operation: "snapshot", input: {} })
+        .pipe(Effect.flip);
+      expect(failure).toMatchObject({
+        _tag: "PreviewAutomationExecutionError",
+        message: expect.stringMatching(/crash.*Reload/i),
+      });
+      expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toMatchObject([
+        {
+          tabId,
+          navStatus: {
+            _tag: "LoadFailed",
+            crashed: true,
+            description: expect.stringMatching(/crash/i),
+          },
+        },
+      ]);
+      // The page sends no more frames, so the viewer reconnects rather than freezing on the last.
+      const output = yield* Queue.clear(viewer.output);
+      expect(output.some((item) => item._tag === "reconnect")).toBe(true);
+      expect(output.some((item) => item._tag === "gone")).toBe(false);
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect.each(["reload", "agent", "hard reload"] as const)(
+  "a crashed tab revives through %s in its own browser context",
+  (recovery) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const browser = yield* ServerBrowser.ServerBrowser;
+        const broker = yield* Broker.PreviewAutomationBroker;
+        const manager = yield* Manager.PreviewManager;
+        yield* Effect.yieldNow;
+        const events = yield* manager.subscribeEvents;
+        const opened = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          operation: "open",
+          input: { url: "https://example.com/original", reuseExistingTab: false, show: false },
+        });
+        const tabId = PreviewTabId.make(opened.tabId!);
+        const context = contexts[0]!;
+        context.page.emit("crash");
+        let event = yield* PubSub.take(events);
+        while (event.type !== "failed" && event.type !== "closed")
+          event = yield* PubSub.take(events);
+        expect(event.type).toBe("failed");
+
+        const url =
+          recovery === "agent" ? "https://example.com/recovered" : "https://example.com/original";
+        if (recovery === "agent") {
+          yield* broker.invoke({ scope, tabId, operation: "navigate", input: { url } });
+        } else if (recovery === "hard reload") {
+          yield* manager.adjust({ threadId: scope.thread.threadId, tabId, hardReload: true });
+        } else {
+          // A viewer that connects to the crashed tab can still revive it.
+          const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
+          yield* viewer.input({ type: "takeControl" });
+          yield* viewer.input({ type: "reload" });
+        }
+        event = yield* PubSub.take(events);
+        while (event.type !== "navigated" || event.snapshot.navStatus._tag !== "Success")
+          event = yield* PubSub.take(events);
+
+        expect(event.snapshot.navStatus).toMatchObject({ url });
+        // The new page shares the crashed one's context, so cookies and sign-ins carry over.
+        expect(contexts).toHaveLength(1);
+        expect(context.close).not.toHaveBeenCalled();
+        expect(context.pages).toHaveLength(2);
+        expect(context.page.isClosed()).toBe(true);
+        expect(context.pages[1]!.url()).toBe(url);
+      }),
+    ).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "a desktop crash marks the tab crashed with the desktop's message, and recovering it reloads the page there",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        desktopRendersNext = true;
+        const { broker, tabId } = yield* ready;
+        const manager = yield* Manager.PreviewManager;
+        const events = yield* manager.subscribeEvents;
+        const message = "This tab's page crashed because it ran out of memory.";
+        crashDesktop({ threadId: scope.thread.threadId, tabId }, message);
+        let event = yield* PubSub.take(events);
+        while (event.type !== "failed" && event.type !== "closed")
+          event = yield* PubSub.take(events);
+        expect(event).toMatchObject({ type: "failed", crashed: true, description: message });
+        const failure = yield* broker
+          .invoke<PreviewAutomationStatus>({ scope, tabId, operation: "status", input: {} })
+          .pipe(Effect.flip);
+        expect(failure.message).toContain(message);
+
+        const url = "https://example.com/recovered";
+        yield* broker.invoke({ scope, tabId, operation: "navigate", input: { url } });
+        expect(reloadedDesktopTabs).toEqual([tabId]);
+        // The server connects to the revived desktop page again and loads the URL there.
+        expect(desktopConnections).toHaveLength(2);
+        expect(desktopConnections[1]!.context.page.url()).toBe(url);
+      }),
+    ).pipe(Effect.provide(layer)),
+);
+
+it.effect("closing a crashed desktop tab ends a recovery still waiting for the desktop", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      desktopRendersNext = true;
+      desktopReloadRevives = false;
+      const { broker, tabId } = yield* ready;
+      const manager = yield* Manager.PreviewManager;
+      const events = yield* manager.subscribeEvents;
+      crashDesktop({ threadId: scope.thread.threadId, tabId }, "This tab's page crashed.");
+      let event = yield* PubSub.take(events);
+      while (event.type !== "failed") event = yield* PubSub.take(events);
+
+      const navigating = yield* broker
+        .invoke({ scope, tabId, operation: "navigate", input: { url: "https://example.com/" } })
+        .pipe(Effect.asVoid, Effect.flip, Effect.forkChild({ startImmediately: true }));
+      yield* Effect.promise(() => desktopReloadRequested.promise);
+      yield* manager.close({ threadId: scope.thread.threadId, tabId });
+
+      // The desktop never answers for a closed tab, so the navigation fails now rather than
+      // timing out waiting for it.
+      const failure = yield* Fiber.join(navigating);
+      expect(failure._tag).toBe("PreviewAutomationExecutionError");
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "a desktop page that crashes while the server is disconnected from it reports the crash",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        desktopRendersNext = true;
+        const { broker, tabId } = yield* ready;
+        const manager = yield* Manager.PreviewManager;
+        const key = { threadId: scope.thread.threadId, tabId };
+        // Opening the page's DevTools takes its debugger from the server.
+        desktopDetaches.emit("detach", key);
+        yield* Effect.promise(() => desktopReleased.promise);
+        const events = yield* manager.subscribeEvents;
+        const message = "This tab's page crashed because it ran out of memory.";
+        crashDesktop(key, message);
+
+        // The server must not connect to the dead page, which answers nothing.
+        const failure = yield* broker
+          .invoke<PreviewAutomationStatus>({ scope, tabId, operation: "status", input: {} })
+          .pipe(Effect.flip);
+        expect(failure.message).toContain(message);
+        let event = yield* PubSub.take(events);
+        while (event.type !== "failed") event = yield* PubSub.take(events);
+        expect(event).toMatchObject({ crashed: true, description: message });
+
+        const url = "https://example.com/recovered";
+        yield* broker.invoke({ scope, tabId, operation: "navigate", input: { url } });
+        expect(reloadedDesktopTabs).toEqual([tabId]);
+        expect(desktopConnections).toHaveLength(2);
+        expect(desktopConnections[1]!.context.page.url()).toBe(url);
+      }),
+    ).pipe(Effect.provide(layer)),
 );
 
 it.effect("a tab the desktop does not draw is marked headless, so the desktop streams it", () =>
@@ -1240,112 +1474,41 @@ it.effect.each([
     Effect.scoped(
       Effect.gen(function* () {
         const { broker, tabId } = yield* ready;
-        const reopened = makeContext();
-        const newSession = reopened.newCDPSession;
+        const manager = yield* Manager.PreviewManager;
+        const events = yield* manager.subscribeEvents;
+        const context = contexts[0]!;
+        context.page.emit("crash");
+        let event = yield* PubSub.take(events);
+        while (event.type !== "failed" && event.type !== "closed")
+          event = yield* PubSub.take(events);
+        // A crashed tab stays open and reopens its page, in the same context, once an agent navigates it.
+        const newSession = context.newCDPSession;
         const reopening = Promise.withResolvers<void>();
         const finish = Promise.withResolvers<void>();
-        reopened.newCDPSession = async (target) => {
+        context.newCDPSession = async (target) => {
           reopening.resolve();
           await finish.promise;
           return newSession(target);
         };
-        realContextOverride = reopened as unknown as BrowserContext;
-        contexts[0]!.page.emit("crash");
+        const navigating = yield* broker
+          .invoke({ scope, tabId, operation: "navigate", input: { url: "https://example.com/" } })
+          .pipe(Effect.forkScoped({ startImmediately: true }));
         yield* Effect.promise(() => reopening.promise);
         const send = (operation: "recordingStart" | "recordingStop") =>
           broker
             .invoke({ scope, tabId, operation, input: {} })
             .pipe(Effect.exit, Effect.forkScoped({ startImmediately: true }));
         const sent = yield* Effect.forEach(order, send);
-        // Status does not wait for the page, so both requests have arrived once it answers.
-        yield* broker.invoke({ scope, tabId, operation: "status", input: {} });
+        // Status does not wait for the page, so both requests have arrived once it answers; while
+        // the crashed page reopens, it answers that it crashed.
+        yield* broker.invoke({ scope, tabId, operation: "status", input: {} }).pipe(Effect.exit);
         finish.resolve();
+        yield* Fiber.join(navigating);
         const answers = yield* Effect.forEach(sent, Fiber.join);
         expect(answers.map(Exit.isSuccess)).toEqual(succeeds);
         expect(Exit.isSuccess(yield* Fiber.join(yield* send("recordingStop")))).toBe(recording);
       }),
     ).pipe(Effect.provide(layer)),
-);
-
-it.effect("a person keeps control of an agent's tab when its page crashes", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { broker, tabId } = yield* ready;
-      const browser = yield* ServerBrowser.ServerBrowser;
-      const attach = (sessionId: string) =>
-        browser.attachViewer({ ...viewerInput(tabId, true), sessionId });
-      const act = broker.invoke<void>({
-        scope,
-        tabId,
-        operation: "evaluate",
-        input: { expression: "1" },
-      });
-      const refused = { reason: "humanControl" };
-      yield* (yield* attach("person")).input({ type: "takeControl" });
-      contexts[0]!.page.emit("crash");
-      expect(yield* act.pipe(Effect.flip)).toMatchObject(refused);
-
-      yield* (yield* attach("someone-else")).input({ type: "takeControl" });
-      const returned = yield* attach("person");
-      expect(yield* act.pipe(Effect.flip)).toMatchObject(refused);
-
-      yield* returned.input({ type: "releaseControl" });
-      expect(Exit.isSuccess(yield* act.pipe(Effect.exit))).toBe(true);
-
-      // An agent's close that ran out of time must not close the page that comes back later.
-      desktopRendersNext = true;
-      const desktopTab = PreviewTabId.make(
-        (yield* broker.invoke<PreviewAutomationStatus>({
-          scope,
-          operation: "open",
-          input: { open: false, reuseExistingTab: false },
-        })).tabId!,
-      );
-      yield* Effect.promise(() => desktopDetachReady.promise);
-      desktopConnections[0]!.context.page.emit("crash");
-      const closing = yield* broker
-        .invoke<void>({ scope, tabId: desktopTab, operation: "close", input: {}, timeoutMs: 1 })
-        .pipe(Effect.flip, Effect.forkScoped({ startImmediately: true }));
-      yield* TestClock.adjust(1);
-      // "Not found" would make the broker forget a tab that is still open.
-      expect(yield* Fiber.join(closing)).toMatchObject({ _tag: "PreviewAutomationTimeoutError" });
-      // So would a status without the tab, and the next open would add a second one.
-      expect(yield* broker.invoke({ scope, operation: "status", input: {} })).toMatchObject({
-        tabId: desktopTab,
-      });
-      const key = { threadId: scope.thread.threadId, tabId: desktopTab };
-      desktopDetaches.emit("detach", key);
-      desktopDetaches.emit("attach", key);
-      yield* broker.invoke<void>({
-        scope,
-        tabId: desktopTab,
-        operation: "evaluate",
-        input: { expression: "1" },
-      });
-      const manager = yield* Manager.PreviewManager;
-      const { sessions } = yield* manager.list({ threadId: scope.thread.threadId });
-      expect(sessions.map((session) => session.tabId)).toContain(desktopTab);
-
-      // Closing the tab while an agent waits for its next page must not set it up again.
-      desktopConnections.at(-1)!.context.page.emit("crash");
-      const connections = desktopConnections.length;
-      const waiting = yield* broker
-        .invoke<void>({
-          scope,
-          tabId: desktopTab,
-          operation: "evaluate",
-          input: { expression: "1" },
-        })
-        .pipe(Effect.flip, Effect.forkScoped({ startImmediately: true }));
-      yield* broker.invoke({ scope, tabId: desktopTab, operation: "status", input: {} });
-      yield* manager.close(key);
-      desktopDetaches.emit("detach", key);
-      expect(yield* Fiber.join(waiting)).toMatchObject({
-        _tag: "PreviewAutomationTabNotFoundError",
-      });
-      expect(desktopConnections).toHaveLength(connections);
-    }),
-  ).pipe(Effect.provide(layer)),
 );
 
 it.effect("enforces provider ownership and explicit targets when a session has multiple tabs", () =>
@@ -3219,6 +3382,32 @@ it.effect("closing a tab with an unsaved-changes guard still closes it", () =>
       expect(page.beforeUnloadDialog!.accept).toHaveBeenCalledTimes(1);
       expect(page.isClosed()).toBe(true);
       expect(page.unloadEvents).toEqual(["beforeunload", "pagehide", "visibilitychange"]);
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect("a tab whose renderer crashes stays open instead of vanishing", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, broker, tabId } = yield* ready;
+      const manager = yield* Manager.PreviewManager;
+      const events = yield* manager.subscribeEvents;
+      const url = `https://example.com/app?${"a".repeat(3000)}`;
+      const context = contexts[0]!;
+      context.page.commit(url);
+      yield* Effect.promise(() => context.page.emitAsync("crash"));
+      const failure = yield* broker
+        .invoke<PreviewAutomationStatus>({ scope, tabId, operation: "status", input: {} })
+        .pipe(Effect.flip);
+      expect(failure.message).toMatch(/crash/i);
+      // The status names a shortened URL, so Reload loads the crashed page's full one.
+      const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
+      yield* viewer.input({ type: "takeControl" });
+      yield* viewer.input({ type: "reload" });
+      let event = yield* PubSub.take(events);
+      while (event.type !== "navigated" || event.snapshot.navStatus._tag !== "Success")
+        event = yield* PubSub.take(events);
+      expect(context.pages[1]!.goto).toHaveBeenCalledWith(url, expect.anything());
     }),
   ).pipe(Effect.provide(layer)),
 );
