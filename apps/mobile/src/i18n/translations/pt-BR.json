@@ -8592,5 +8592,7 @@
   "477d148a74f0ac47": "Aprovação de alteração de arquivo",
   "869abeccaab20e89": "Aprovação de leitura de arquivo",
   "aeb4576691e3b4e5": "Aprovação de permissão do app",
-  "d59f43c16eeb635a": "Aprovação de acesso do app"
+  "d59f43c16eeb635a": "Aprovação de acesso do app",
+  "db5d0382aa7f6542": "Agrupar novas threads automaticamente",
+  "7ac88c5ea3254674": "Forks e threads iniciadas por um agente entram no grupo da thread de origem. Desativado, elas começam sem grupo."
 }

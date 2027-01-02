@@ -8142,5 +8142,7 @@
   "477d148a74f0ac47": "File change approval",
   "869abeccaab20e89": "File read approval",
   "aeb4576691e3b4e5": "App permission approval",
-  "d59f43c16eeb635a": "App access approval"
+  "d59f43c16eeb635a": "App access approval",
+  "db5d0382aa7f6542": "Group new threads automatically",
+  "7ac88c5ea3254674": "Forks and threads an agent starts join the group of the thread they came from. Off, they start ungrouped."
 }

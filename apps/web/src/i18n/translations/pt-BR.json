@@ -7957,6 +7957,7 @@
   "de02a440be900529": "As threads que você arquiva continuam aqui e podem ser restauradas a qualquer momento.",
   "478049513e5dde48": "Arquive uma thread",
   "f0e943bdf993c7da": "Pelo menu dela na barra lateral.",
+  "3dfdafc46573e75b": "Threads atuais",
   "96e36e0333af5535": "Threads concluídas",
   "ce399c8daf2eb57c": "Removida de Concluídas.",
   "5792186af998d39a": ["Arquivada ", { "i": 1, "v": "v" }, " · Criada ", { "i": 2, "v": "v" }],
@@ -10033,6 +10034,10 @@
   "dc07aa37cbf0c321": "Agrupamento de projetos",
   "2d56fec612cd7754": "Redefinir a ordem dos projetos para o padrão",
   "a5169b903d6a9126": "Redefinir a seção Trabalhando para o padrão",
+  "19ac956b6262af35": "Sugestões da paleta de comandos",
+  "193267c3d1e1b19f": "Redefinir as sugestões da paleta de comandos para o padrão",
+  "81217c7523272b48": "Ao pesquisar na paleta de comandos, mostra também opções dos menus dela, como um tema ou um projeto para iniciar uma thread.",
+  "d1b2266aa61c0553": "cmd k pesquisar submenu opções aninhadas sugestões ocultar",
   "3ab816eed991790d": "Confirmações",
   "4eb6ec087020ac5a": "Redefinir a confirmação ao desafixar para o padrão",
   "9bbc5272ef9e9c14": "Confirmar ao desafixar threads",
@@ -13329,5 +13334,8 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Movida,", "other": [["count"], " movidas,"] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Removida,", "other": [["count"], " removidas,"] }]],
   "40bd74cc95beb06e": "Não foi possível remover a thread do capitão",
-  "5aabe752b834d77e": "Não foi possível mover a thread para o capitão"
+  "5aabe752b834d77e": "Não foi possível mover a thread para o capitão",
+  "db5d0382aa7f6542": "Agrupar novas threads automaticamente",
+  "7ac88c5ea3254674": "Forks e threads iniciadas por um agente entram no grupo da thread de origem. Desativado, elas começam sem grupo.",
+  "9d3c54bd16d5f8e7": "beta grupos de threads automático entrar forks threads iniciadas pelo agente sem grupo"
 }

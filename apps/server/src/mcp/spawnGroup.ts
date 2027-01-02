@@ -115,8 +115,9 @@ export const besideLinkedLaunches = <A, E, R>(
   );
 
 /**
- * Groups a thread launched on a linked machine. An ungrouped parent joins a new group first, so
- * racing launches share it. A retry looks like a first launch, so `once` is one key per thread.
+ * Groups a thread launched on a linked machine, while Thread groups and its automatic grouping are
+ * on. An ungrouped parent joins a new group first, so racing launches share it. A retry looks like
+ * a first launch, so `once` is one key per thread.
  */
 export const groupSpawnedThread = Effect.fn("SpawnGroup.groupSpawnedThread")(function* <E, R>(
   scope: McpInvocationScope,
@@ -125,7 +126,7 @@ export const groupSpawnedThread = Effect.fn("SpawnGroup.groupSpawnedThread")(fun
   joinChild: (group: ThreadGroup) => Effect.Effect<unknown, E, R>,
   once?: string,
 ) {
-  if (scope.threadGroups !== true) return;
+  if (scope.threadGroups !== true || scope.threadGroupsAutoJoin === false) return;
   yield* Effect.acquireUseRelease(
     enterBatch(parentId),
     (batch) => groupInBatch(batch, threads, parentId, joinChild, once),

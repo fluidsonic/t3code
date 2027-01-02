@@ -8648,5 +8648,7 @@
   "477d148a74f0ac47": "Approbation de modification de fichier",
   "869abeccaab20e89": "Approbation de lecture de fichier",
   "aeb4576691e3b4e5": "Approbation d’autorisation d’app",
-  "d59f43c16eeb635a": "Approbation d’accès d’app"
+  "d59f43c16eeb635a": "Approbation d’accès d’app",
+  "db5d0382aa7f6542": "Grouper automatiquement les nouveaux fils",
+  "7ac88c5ea3254674": "Les forks et les fils lancés par un agent rejoignent le groupe du fil d’origine. Désactivé, ils démarrent sans groupe."
 }

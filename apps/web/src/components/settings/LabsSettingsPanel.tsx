@@ -122,6 +122,36 @@ function ThreadGroupsRow() {
           aria-label={gt`Thread groups`}
         />
       }
+    >
+      {settings.threadGroupsEnabled ? (
+        <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
+          <ThreadGroupsAutoJoinRow />
+        </div>
+      ) : null}
+    </SettingsRow>
+  );
+}
+
+function ThreadGroupsAutoJoinRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("thread-groups-auto-join")}
+      settingKeys={["threadGroupsAutoJoin"]}
+      className="px-0 py-2 sm:px-0"
+      description={gt`Forks and threads an agent starts join the group of the thread they came from. Off, they start ungrouped.`}
+      control={
+        <ScopedSwitch
+          settingKeys={["threadGroupsAutoJoin"]}
+          checked={settings.threadGroupsAutoJoin}
+          onCheckedChange={(checked) => updateSettings({ threadGroupsAutoJoin: Boolean(checked) })}
+          aria-label={gt`Group new threads automatically`}
+        />
+      }
     />
   );
 }

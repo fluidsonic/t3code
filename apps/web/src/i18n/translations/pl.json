@@ -8671,6 +8671,7 @@
   "de02a440be900529": "Zarchiwizowane wątki pozostają tutaj i można je przywrócić w dowolnym momencie.",
   "478049513e5dde48": "Zarchiwizuj wątek",
   "f0e943bdf993c7da": "Z jego menu na pasku bocznym.",
+  "3dfdafc46573e75b": "Bieżące wątki",
   "96e36e0333af5535": "Dokończone wątki",
   "ce399c8daf2eb57c": "Usunięte z Dokończonych.",
   "5792186af998d39a": ["Zarchiwizowano ", { "i": 1, "v": "v" }, " · Utworzono ", { "i": 2, "v": "v" }],
@@ -10781,6 +10782,10 @@
   "dc07aa37cbf0c321": "Grupowanie projektów",
   "2d56fec612cd7754": "Zresetuj kolejność projektów do domyślnej",
   "a5169b903d6a9126": "Zresetuj sekcję roboczą do domyślnej",
+  "19ac956b6262af35": "Sugestie w palecie poleceń",
+  "193267c3d1e1b19f": "Zresetuj sugestie w palecie poleceń do domyślnych",
+  "81217c7523272b48": "Podczas wyszukiwania w palecie poleceń pokazuje też opcje z jej menu, na przykład motyw lub projekt, w którym zacząć wątek.",
+  "d1b2266aa61c0553": "cmd k szukaj podmenu opcje zagnieżdżone sugestie ukryj",
   "3ab816eed991790d": "Potwierdzenia",
   "4eb6ec087020ac5a": "Zresetuj potwierdzenie odpięcia do domyślnego",
   "9bbc5272ef9e9c14": "Potwierdzaj odpinanie wątków",
@@ -14253,5 +14258,8 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Przekazane,", "few": ["Przekazane ", ["count"], ","], "many": ["Przekazane ", ["count"], ","], "other": ["Przekazane ", ["count"], ","] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Zabrane,", "few": ["Zabrane ", ["count"], ","], "many": ["Zabrane ", ["count"], ","], "other": ["Zabrane ", ["count"], ","] }]],
   "40bd74cc95beb06e": "Nie udało się zabrać wątku kapitanowi",
-  "5aabe752b834d77e": "Nie udało się przekazać wątku kapitanowi"
+  "5aabe752b834d77e": "Nie udało się przekazać wątku kapitanowi",
+  "db5d0382aa7f6542": "Automatycznie grupuj nowe wątki",
+  "7ac88c5ea3254674": "Forki i wątki uruchomione przez agenta dołączają do grupy wątku, z którego pochodzą. Po wyłączeniu zaczynają bez grupy.",
+  "9d3c54bd16d5f8e7": "beta grupy wątków automatycznie dołączanie forki wątki uruchomione przez agenta bez grupy"
 }
