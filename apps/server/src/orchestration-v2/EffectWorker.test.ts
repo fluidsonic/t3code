@@ -99,6 +99,11 @@ function makeExecutorLayer(input: {
     ).pipe(
       Layer.provide(ProviderTurnControlService.layer),
       Layer.provide(McpAppModelContext.layer.pipe(Layer.provide(layerDatabase))),
+      Layer.provide(
+        ServerConfig.layerTest(process.cwd(), { prefix: "t3-effect-worker-" }).pipe(
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
       Layer.provide(baseRuntime),
       Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-effect-worker-" })),
       Layer.provide(NodeServices.layer),

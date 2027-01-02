@@ -74,6 +74,16 @@ export interface MarkdownLinkCustomization {
   readonly chip?: { readonly accent?: string; readonly tintsIcon: boolean };
 }
 
+/** Draws the code blocks that hold a shell command with Run and ⋯ in their header. */
+export interface CodeBlockCommandActions {
+  readonly commandFor: (block: {
+    readonly code: string;
+    readonly language: string;
+  }) => string | null;
+  readonly onRun: (command: string) => void;
+  readonly onMore: (command: string) => void;
+}
+
 export interface SelectableMarkdownTextProps {
   readonly markdown: string;
   /** The thread the text shows in, where its quotes look for their reply first. */
@@ -91,6 +101,9 @@ export interface SelectableMarkdownTextProps {
     readonly text: string;
     readonly start: number;
   }) => void;
+  /** A tap on a fenced code block's body; selection, copy and the long-press menu still work. */
+  readonly onCodeBlockPress?: (block: { readonly code: string; readonly language: string }) => void;
+  readonly codeBlockCommands?: CodeBlockCommandActions | undefined;
   readonly fileContextMenu?: (href: string) => MarkdownFileContextMenu | undefined;
   readonly onFileContextMenuAction?: (href: string, actionId: string) => void;
   readonly linkCustomization?: (href: string) => MarkdownLinkCustomization | undefined;

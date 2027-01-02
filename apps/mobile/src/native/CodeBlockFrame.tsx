@@ -56,14 +56,20 @@ export function CodeBlockHeaderButton(props: {
   readonly label: string;
   readonly textStyle: NativeMarkdownTextStyle;
   readonly active?: boolean;
+  /** Shows the label beside the icon. */
+  readonly showsLabel?: boolean;
+  readonly hint?: string;
   readonly onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
-      hitSlop={10}
+      accessibilityHint={props.hint}
+      // The row's gap is 14, so a wider slop would reach into the next button.
+      hitSlop={{ top: 10, bottom: 10, left: 7, right: 7 }}
       onPress={props.onPress}
+      style={styles.button}
     >
       <SymbolView
         name={props.icon}
@@ -75,6 +81,16 @@ export function CodeBlockHeaderButton(props: {
         }
         type="monochrome"
       />
+      {props.showsLabel ? (
+        <Text
+          style={{
+            color: themeColorWithAlpha(props.textStyle.codeColor, 0.6),
+            fontSize: props.textStyle.fontSize * 0.9 * 0.85,
+          }}
+        >
+          {props.label}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -94,5 +110,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   label: { fontWeight: "500" },
+  button: { flexDirection: "row", alignItems: "center", gap: 4 },
   actions: { flexDirection: "row", alignItems: "center", gap: 14 },
 });
