@@ -8585,5 +8585,12 @@
   "57dc123a383c3d0f": [["count"], " em andamento"],
   "2489aef3d8315cca": "Mostra a solicitação no chat do capitão",
   "883a983b7d95bde8": "Conduz esta thread",
-  "62231e7cc643ba4d": "Iniciar uma thread comum"
+  "62231e7cc643ba4d": "Iniciar uma thread comum",
+  "dff62358214c4f06": "Expandir aprovação",
+  "82f00641ec7dd22c": "Recolher aprovação",
+  "c9abb1f1d73b02f5": "Aprovação de comando",
+  "477d148a74f0ac47": "Aprovação de alteração de arquivo",
+  "869abeccaab20e89": "Aprovação de leitura de arquivo",
+  "aeb4576691e3b4e5": "Aprovação de permissão do app",
+  "d59f43c16eeb635a": "Aprovação de acesso do app"
 }
