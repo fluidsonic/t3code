@@ -65,12 +65,16 @@ import {
   type OrchestratorMcpThreadReadPage,
   type OrchestratorMcpThreadReadResult,
   type OrchestratorMcpThreadRun,
+  type OrchestratorMcpRunUsage,
+  type OrchestratorMcpThreadUsage,
   type OrchestratorMcpThreadSendInput,
   type OrchestratorMcpThreadSendResult,
   type OrchestratorMcpThreadTimelineItem,
   type OrchestratorMcpThreadWaitInput,
   type OrchestratorMcpThreadWaitResult,
   orchestratorMcpQueueSendNext,
+  ORCHESTRATOR_MCP_HELD_QUEUE_NEXT,
+  orchestratorMcpQueuedBehindQuestion,
 } from "@t3tools/contracts/orchestratorMcp";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
@@ -154,6 +158,9 @@ import type {
   ActiveThreadListEntry,
   ProjectionRecordField,
   ProjectionRecordFilter,
+  ProjectionRunTokenUsage,
+  ProjectionThreadUsage,
+  ProjectionTokenUsageTotals,
 } from "../orchestration-v2/ProjectionStore.ts";
 import {
   delegatedTaskAwaitsWork,
@@ -164,6 +171,7 @@ import {
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import { queuedRunsInDeliveryOrder } from "../orchestration-v2/QueuedRunOrder.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -913,6 +921,10 @@ function hasPendingChildRuns(
   );
 }
 
+function heldQueuedRunCount(runs: ReadonlyArray<OrchestrationV2Run>): number {
+  return runs.filter((run) => run.status === "queued" && run.queueHeld === true).length;
+}
+
 function isTerminalTaskStatus(
   status: OrchestratorMcpDelegateTaskResult["status"],
 ): status is TerminalTaskStatus {
@@ -1342,6 +1354,7 @@ function listItemFromShell(
     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
     ...(shell.archivedAt == null ? {} : { archivedAt: DateTime.formatIso(shell.archivedAt) }),
     itemCount: shell.visibleItemCount,
+    lastActivityAt: lastRunActivityAt(shell),
     createdAt: DateTime.formatIso(shell.createdAt),
     updatedAt: DateTime.formatIso(shell.updatedAt),
   };
@@ -1451,6 +1464,17 @@ export function threadReadPageFor(
   };
 }
 
+// The shell's run fields already cover the newest run and the open one, so the list needs no run query.
+function lastRunActivityAt(shell: OrchestrationV2ThreadShell): string | null {
+  const times = [
+    shell.latestRunRequestedAt,
+    shell.latestRunStartedAt,
+    shell.latestRunCompletedAt,
+    shell.activityRunStartedAt,
+  ].filter((time) => time != null);
+  return times.length === 0 ? null : DateTime.formatIso(times.reduce(DateTime.max));
+}
+
 function detailActiveRunId(
   shell: OrchestrationV2ThreadShell,
   projection: Pick<OrchestrationV2ThreadProjection, "runs">,
@@ -1488,6 +1512,7 @@ function threadDetail(
   shell: OrchestrationV2ThreadShell,
   nowMs: number,
   firstPage: boolean,
+  usage: OrchestratorMcpThreadUsage,
 ): OrchestratorMcpThreadDetail {
   const pendingQuestionRequestIds = liveQuestionRequestIds(projection);
   const backgroundWork = threadBackgroundWork(shell);
@@ -1552,6 +1577,7 @@ function threadDetail(
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
     ...(backgroundWork.blockedOnThreadWait ? { blockedOnThreadWait: true } : {}),
     ...(pendingBackgroundTasks.length === 0 ? {} : { pendingBackgroundTasks }),
+    usage,
     createdAt: DateTime.formatIso(projection.thread.createdAt),
     updatedAt: DateTime.formatIso(projection.thread.updatedAt),
   };
@@ -1566,11 +1592,52 @@ function runExecutedModel(
     : (latestProviderTurnForAttempt(projection.providerTurns, run.activeAttemptId)?.model ?? null);
 }
 
+function tokenUsage(
+  usage: ProjectionTokenUsageTotals,
+): Omit<OrchestratorMcpRunUsage, "promptCacheTtlMs"> {
+  const status: OrchestratorMcpRunUsage["status"] =
+    usage.turnCount > 0 && usage.completeTurnCount === usage.turnCount
+      ? undefined
+      : usage.measuredTurnCount > 0
+        ? "partial"
+        : "unavailable";
+  return {
+    ...(usage.inputTokens === null ? {} : { inputTokens: usage.inputTokens }),
+    ...(usage.cachedInputTokens === null ? {} : { cachedInputTokens: usage.cachedInputTokens }),
+    ...(usage.cacheCreationTokens === null
+      ? {}
+      : { cacheCreationTokens: usage.cacheCreationTokens }),
+    ...(usage.outputTokens === null ? {} : { outputTokens: usage.outputTokens }),
+    ...(usage.reasoningTokens === null ? {} : { reasoningTokens: usage.reasoningTokens }),
+    ...(status === undefined ? {} : { status }),
+  };
+}
+
+function threadUsage(usage: ProjectionThreadUsage["total"]): OrchestratorMcpThreadUsage {
+  return { ...tokenUsage(usage), activeMs: usage.activeMs };
+}
+
+function runUsage(usage: ProjectionRunTokenUsage | undefined): OrchestratorMcpRunUsage | undefined {
+  if (usage === undefined || usage.turnCount === 0) return undefined;
+  return {
+    ...tokenUsage(usage),
+    ...(usage.promptCacheTtlMs === null ? {} : { promptCacheTtlMs: usage.promptCacheTtlMs }),
+  };
+}
+
+function elapsedMs(from: DateTime.Utc, to: DateTime.Utc | number): number {
+  const toMs = typeof to === "number" ? to : DateTime.toEpochMillis(to);
+  return Math.max(0, toMs - DateTime.toEpochMillis(from));
+}
+
 function threadRun(
   projection: Pick<OrchestrationV2ThreadProjection, "providerTurns">,
   run: OrchestrationV2Run,
+  usage: ProjectionRunTokenUsage | undefined,
+  nowMs: number,
 ): OrchestratorMcpThreadRun {
   const executedModel = runExecutedModel(projection, run);
+  const usageSummary = runUsage(usage);
   return {
     runId: run.id,
     ordinal: run.ordinal,
@@ -1581,6 +1648,13 @@ function threadRun(
     requestedAt: DateTime.formatIso(run.requestedAt),
     startedAt: run.startedAt === null ? null : DateTime.formatIso(run.startedAt),
     completedAt: run.completedAt === null ? null : DateTime.formatIso(run.completedAt),
+    ...(run.startedAt === null
+      ? {}
+      : {
+          activeMs: elapsedMs(run.startedAt, run.completedAt ?? nowMs),
+          queueWaitMs: elapsedMs(run.requestedAt, run.startedAt),
+        }),
+    ...(usageSummary === undefined ? {} : { usage: usageSummary }),
   };
 }
 
@@ -2106,6 +2180,28 @@ const make = Effect.gen(function* () {
     return { ...caller, target } as const;
   });
 
+  /** Live questions the thread's active turn waits on, read from pending requests and active runs only. */
+  const liveQuestionsOn = Effect.fn("OrchestratorMcpService.liveQuestionsOn")(function* (input: {
+    readonly projectId: ProjectId;
+    readonly threadId: ThreadId;
+  }) {
+    const { runs, runtimeRequests } = yield* threadManagement.getProjectThreadRecords(
+      input,
+      ["runs", "runtimeRequests"],
+      {
+        runStatuses: ThreadManagementService.ACTIVE_RUN_STATUSES,
+        runtimeRequestStatuses: ["pending"],
+      },
+    );
+    if (runtimeRequests.length === 0) return [];
+    const { providerTurns } = yield* threadManagement.getProjectThreadRecords(
+      input,
+      ["providerTurns"],
+      { providerTurnAttemptIds: runs.flatMap((run) => run.activeAttemptId ?? []) },
+    );
+    return liveQuestionRequestIds({ runtimeRequests, providerTurns });
+  }, Effect.mapError(threadManagementFailure));
+
   /** Cross-thread writes require a live caller run; stale session credentials cannot authorize them. */
   const assertLiveCallerForOtherThread = (
     scope: McpInvocationScope,
@@ -2236,6 +2332,34 @@ const make = Effect.gen(function* () {
     const target = { ...records, providerTurns, contextTransfers: [] };
     return { parent, target, shell, runCount } as const;
   });
+
+  const queuedSendInfo = Effect.fn("OrchestratorMcpService.queuedSendInfo")(function* (
+    input: { readonly projectId: ProjectId; readonly threadId: ThreadId },
+    run: OrchestrationV2Run,
+  ) {
+    const { thread, runs } = yield* threadManagement.getProjectThreadRecords(input, ["runs"], {
+      runStatuses: ["queued", ...ThreadManagementService.ACTIVE_RUN_STATUSES],
+    });
+    const queued = runs.filter((candidate) => candidate.status === "queued");
+    const { messages } = yield* threadManagement.getProjectThreadRecords(input, ["messages"], {
+      messageIds: queued.map((candidate) => candidate.userMessageId),
+    });
+    // The whole projection slice, since delivery order may also read the thread.
+    const projection = { thread, runs: queued, messages };
+    const position = queuedRunsInDeliveryOrder(projection).findIndex(
+      (candidate) => candidate.id === run.id,
+    );
+    const activeStartedAt = runs
+      .filter(ThreadManagementService.isActiveRun)
+      .toSorted((left, right) => right.ordinal - left.ordinal)[0]?.startedAt;
+    return {
+      ...(position === -1 ? {} : { queuePosition: position + 1 }),
+      ...(activeStartedAt == null
+        ? {}
+        : { activeRunStartedAt: DateTime.formatIso(activeStartedAt) }),
+      ...(run.queueHeld === true ? { queueHeld: true as const } : {}),
+    };
+  }, Effect.mapError(threadManagementFailure));
 
   const loadProviders = providerRegistry.getProviders;
 
@@ -2789,6 +2913,7 @@ const make = Effect.gen(function* () {
         instanceId: task.providerInstanceId,
         model: task.model,
       };
+    const heldRuns = heldQueuedRunCount(childControls.runs);
     const result = {
       taskId: task.id,
       childThreadId: task.childThreadId,
@@ -2801,6 +2926,7 @@ const make = Effect.gen(function* () {
       status,
       workState,
       hasPendingChildRuns: hasPendingChildRuns(childControls, childRun, limitedRunIds),
+      ...(heldRuns > 0 ? { heldQueuedRunCount: heldRuns } : {}),
       providerInstanceId: modelSelection.instanceId,
       model: modelSelection.model,
       executedModel: runExecutedModel(childControls, executionRun),
@@ -2830,12 +2956,18 @@ const make = Effect.gen(function* () {
           : pendingTaskApproval(childControls, task.id, childRun),
       waitTimedOut,
     } satisfies OrchestratorMcpDelegateTaskResult;
-    const response: OrchestratorMcpDelegateTaskResult =
+    const runningNext =
       endsTaskWait(result) ||
       task.completionDelivery?.state === "disposed" ||
       (isQuietFollowup(task, childControls.thread) && !followupWakesParent(childControls, task))
-        ? result
-        : { ...result, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT };
+        ? undefined
+        : ORCHESTRATOR_MCP_RUNNING_TASK_NEXT;
+    const next =
+      heldRuns === 0
+        ? runningNext
+        : [runningNext, ORCHESTRATOR_MCP_HELD_QUEUE_NEXT].filter(Boolean).join(" ");
+    const response: OrchestratorMcpDelegateTaskResult =
+      next === undefined ? result : { ...result, next };
     if (
       source !== undefined &&
       isTerminalTaskStatus(status) &&
@@ -4312,6 +4444,8 @@ const make = Effect.gen(function* () {
           );
         }
         const parentNodeId = parentRun.rootNodeId;
+        if (input.threads.some((request) => request.group !== undefined))
+          yield* SpawnGroup.requireThreadGroups(scope);
         const providers = yield* loadProviders;
         const cwd = yield* parentWorkspaceCwd(parent);
         const key = yield* requestKey(input.clientRequestId);
@@ -4345,9 +4479,10 @@ const make = Effect.gen(function* () {
                 request.runtimeMode,
                 target,
               );
+              // Agent-created threads never start in plan mode; a plan-mode caller cannot create them.
               const interactionMode = yield* resolveInteractionMode(
                 parent.thread.interactionMode,
-                request.interactionMode,
+                "default",
               );
               if (target !== undefined) {
                 yield* assertTargetEnabledForProject(parent, commandId, target);
@@ -4394,6 +4529,7 @@ const make = Effect.gen(function* () {
                   ...(parent.thread.toolOverrides === undefined
                     ? {}
                     : { toolOverrides: parent.thread.toolOverrides }),
+                  ...(request.group === undefined ? {} : { group: request.group }),
                   ...(parent.thread.linkOrigin === undefined
                     ? {}
                     : { linkOrigin: parent.thread.linkOrigin }),
@@ -4786,23 +4922,45 @@ const make = Effect.gen(function* () {
         input.afterPosition === undefined &&
         input.itemId === undefined &&
         (input.beforePosition === undefined || input.beforePosition >= timeline.totalItems);
-      const thread = threadDetail(
-        scope,
-        target,
-        runCount,
-        timeline.totalItems,
-        shell,
-        yield* Clock.currentTimeMillis,
-        firstPage,
-      );
+      // A long thread's read loads only recent and active runs; held ones can be older.
+      const queued = yield* threadManagement
+        .getProjectThreadRecords({ projectId: shell.projectId, threadId: shell.id }, ["runs"], {
+          runStatuses: ["queued"],
+        })
+        .pipe(Effect.mapError(threadManagementFailure));
+      const heldRuns = heldQueuedRunCount(queued.runs);
+      const nowMs = yield* Clock.currentTimeMillis;
       const effectiveRunLimit = input.runLimit ?? (firstPage ? DEFAULT_THREAD_RUN_LIMIT : 0);
-      const recentRuns =
+      const shownRuns =
         effectiveRunLimit === 0
           ? []
           : target.runs
               .toSorted((left, right) => right.ordinal - left.ordinal)
-              .slice(0, effectiveRunLimit)
-              .map((run) => threadRun(target, run));
+              .slice(0, effectiveRunLimit);
+      const usage = yield* threadManagement
+        .getThreadUsage(
+          shell.id,
+          shownRuns.map((run) => run.id),
+          DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+        )
+        .pipe(Effect.mapError(threadManagementFailure));
+      const usageByRunId = new Map(usage.runs.map((run) => [run.runId, run]));
+      const thread = {
+        ...threadDetail(
+          scope,
+          target,
+          runCount,
+          timeline.totalItems,
+          shell,
+          nowMs,
+          firstPage,
+          threadUsage(usage.total),
+        ),
+        ...(heldRuns > 0 ? { heldQueuedRunCount: heldRuns } : {}),
+      };
+      const recentRuns = shownRuns.map((run) =>
+        threadRun(target, run, usageByRunId.get(run.id), nowMs),
+      );
       const pageFor = (read: OrchestratorMcpThreadReadResult) =>
         threadReadPageFor(scope, input, read);
       const { items, start } = timelineItemsWithinBudget(
@@ -4957,6 +5115,11 @@ const make = Effect.gen(function* () {
           `clientRequestId ${input.clientRequestId} was already used for a different message, so this message was not sent. Use a new clientRequestId.`,
         );
       }
+      // A send queued behind a live question says so, so the agent never takes it for the answer.
+      const questionIds =
+        result.delivery === "queued"
+          ? yield* liveQuestionsOn({ projectId: target.thread.projectId, threadId: input.threadId })
+          : [];
       return {
         threadId: input.threadId,
         link: threadLinkFor(scope, input.threadId, target.thread.title),
@@ -4964,6 +5127,11 @@ const make = Effect.gen(function* () {
         runId: result.run.id,
         ...(result.run.delegatedTaskId === undefined ? {} : { taskId: result.run.delegatedTaskId }),
         status: result.run.status,
+        ...(questionIds.length === 0
+          ? {}
+          : {
+              note: orchestratorMcpQueuedBehindQuestion(input.threadId, result.run.id, questionIds),
+            }),
         delivery: result.delivery,
         ...(result.read === undefined ? {} : { read: result.read }),
         // Fresh and result-asking sends always wait for their own turn, so nothing can deliver them sooner.
@@ -4978,6 +5146,12 @@ const make = Effect.gen(function* () {
                 queuedRunId: result.run.id,
               }),
             }
+          : {}),
+        ...(result.delivery === "queued"
+          ? yield* queuedSendInfo(
+              { projectId: target.thread.projectId, threadId: input.threadId },
+              result.run,
+            )
           : {}),
       } satisfies OrchestratorMcpThreadSendResult;
     }),

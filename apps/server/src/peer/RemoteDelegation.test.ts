@@ -437,6 +437,11 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
     getThreadRecords: (threadId) => requireThreadRecords(threadId),
     getRunCount: (threadId) =>
       requireThreadRecords(threadId).pipe(Effect.map((projection) => projection.runs.length)),
+    getThreadUsage: () =>
+      Effect.succeed({
+        total: { ...ProjectionStore.emptyTokenUsageTotals, activeMs: 0 },
+        runs: [],
+      }),
     waitForThread: (input) =>
       Effect.gen(function* () {
         yield* Ref.update(thread.waitedFor, (seen) => [...seen, input.runId]);
@@ -760,6 +765,8 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
           ),
         getRunCount: (threadId) =>
           there(mocked.getRunCount(threadId), (real) => real.getRunCount(threadId)),
+        getThreadUsage: (threadId, runIds, now) =>
+          there(mocked.getThreadUsage(), (real) => real.getThreadUsage(threadId, runIds, now)),
         waitForThread: (input) =>
           there(mocked.waitForThread(input), (real) => real.waitForThread(input)),
         getTimelinePage: (threadId, options) =>
@@ -1596,6 +1603,31 @@ it.effect("a task naming another driver there runs on it with the options saved 
       });
       expect(result.isError).toBe(false);
       expect((yield* Ref.get(thread.launchedWith))?.modelSelection).toEqual(saved);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("refuses plan mode for a task there before launching anything", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const a = yield* makeLaptop(database, offers);
+      yield* linkTo(a.links, b, "auto");
+      yield* seedParent(a);
+
+      const planned = yield* a.call("delegate_task", {
+        task: "Plan the suite on the box.",
+        target: { environmentId: box.environmentId },
+        interactionMode: "plan",
+      });
+      expect(planned.isError).toBe(true);
+      expect(JSON.stringify(planned.content)).toContain("plan mode");
+      expect(yield* Ref.get(thread.launched)).toBeNull();
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
