@@ -11,3 +11,4 @@ getAgentAwarenessSnapshot filters catch-up candidates by live work and completed
 getThreadRecords filters a message's current run and first user_message item through the message index
 stops a job the CLI detached before a poll saw it when the session closes
 preserves stdin, large output, env, cwd, literal args and additional descriptors
+stops detached MCP helpers (scope missing: false)
