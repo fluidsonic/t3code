@@ -135,7 +135,7 @@ import {
 } from "./ThreadRowLines.tsx";
 
 // apps/mobile's ThreadListRow (features/threads/thread-list-items.tsx) and its metrics: body
-// text 16/23, label text 13/17, a 20 pt project icon, 20/10 row padding.
+// text 16/23, label text 13/17, a 20 pt project icon, 20/8 row padding.
 const TITLE_LINE_HEIGHT = 23;
 const METADATA_LINE_HEIGHT = 17;
 const PROJECT_ICON_SIZE = 20;
@@ -144,8 +144,8 @@ const TITLE_INSET = PROJECT_ICON_SIZE + 8;
 const CARD_CONTAINER_LAYOUT = {
   paddingLeft: 20,
   paddingRight: 20,
-  paddingTop: 10,
-  paddingBottom: 10,
+  paddingTop: 8,
+  paddingBottom: 8,
 } as const;
 const SLIM_CONTAINER_LAYOUT = {
   minHeight: 44,
@@ -423,6 +423,8 @@ export interface ThreadRowContext {
   readonly titleQuery: string;
   readonly rowLayout: SidebarRowLayout;
   readonly threadSwipes: ThreadSwipePreferences;
+  /** Whether a finished thread the user has not opened shows Done. */
+  readonly doneMarkers: boolean;
   readonly selected: boolean;
   readonly selectionMode: boolean;
   readonly multiSelected: boolean;
@@ -584,7 +586,6 @@ function preloadRowIcons(theme: Theme, tone: ThreadRowTone) {
     { name: "alarm", size: 12, color: tone.status === null ? theme.working : tone.muted },
     { name: "exclamationmark.triangle", size: 11, color: attention },
     { name: "tray.and.arrow.up", size: 12, color: tone.muted },
-    { name: "pin", size: 11, color: tone.muted },
     ...[theme.muted, theme.online, theme.closed, theme.merged].map((color) => ({
       name: "square.3.layers.3d",
       size: 12,
@@ -617,6 +618,7 @@ function threadCardStatus(
     selected,
     syncing = false,
     multiSelected,
+    doneMarkers,
     captainNeeds = NO_THREADS,
     captainWorkers = NO_CAPTAIN_WORKERS,
   }: CardContext,
@@ -625,7 +627,7 @@ function threadCardStatus(
   const { status, workingSince } = thread.captain
     ? captainRowStatus(ownStatus, thread, captainWork(captainWorkers, captainNeeds))
     : { status: ownStatus, workingSince: null };
-  const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
+  const isUnread = doneMarkers && status === "ready" && threadHasUnseenCompletion(thread);
   const showsWoke = status === "ready" && wokeAt !== null;
   const busy = status === "preparing" || status === "working" || status === "waiting";
   // A captain's line is there to be read while its threads work.
@@ -781,6 +783,7 @@ type CardContext = Pick<
   | "searchQuery"
   | "titleQuery"
   | "rowLayout"
+  | "doneMarkers"
   | "selected"
   | "syncing"
 > & {
@@ -804,7 +807,6 @@ interface ThreadCardLive {
 interface ThreadCardProps {
   readonly thread: EnvironmentThreadShell;
   readonly wokeAt: string | null;
-  readonly pinned: boolean;
   readonly hasQueuedMessages: boolean;
   readonly timeLabel: string;
   readonly context: CardContext;
@@ -1020,13 +1022,10 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         ) : undefined
       }
       topTrailing={
-        props.hasQueuedMessages || props.pinned || hostPressure !== null ? (
+        props.hasQueuedMessages || hostPressure !== null ? (
           <>
             {props.hasQueuedMessages ? (
               <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
-            ) : null}
-            {props.pinned ? (
-              <Icon name="pin" size={11} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
             {hostPressure === null ? null : (
               <ThreadHostPressureIcon
@@ -1183,9 +1182,6 @@ function defaultThreadCard(
         <View layout={STATUS_CLUSTER_LAYOUT}>
           {props.hasQueuedMessages ? (
             <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
-          ) : null}
-          {props.pinned ? (
-            <Icon name="pin" size={11} color={tone.muted} opacity={fadeOpacity} />
           ) : null}
           {live.hostPressure === null ? null : (
             <ThreadHostPressureIcon
@@ -1675,6 +1671,7 @@ function ThreadListRowView(props: ThreadRowData) {
         thread,
         canOperate,
         context.pinningSupported,
+        context.doneMarkers,
       );
   const canSwipe =
     (customButtons?.primary !== null || customButtons.secondary !== null) &&
@@ -1850,7 +1847,6 @@ function ThreadListRowView(props: ThreadRowData) {
             {
               thread,
               wokeAt: item.item.wokeAt,
-              pinned: item.item.pinned,
               hasQueuedMessages: item.hasQueuedMessages,
               timeLabel: item.timeLabel,
               context,
@@ -1872,7 +1868,6 @@ function ThreadListRowView(props: ThreadRowData) {
           {
             thread,
             wokeAt: item.item.wokeAt,
-            pinned: item.item.pinned,
             hasQueuedMessages: item.hasQueuedMessages,
             timeLabel: item.timeLabel,
             context,
@@ -2189,9 +2184,7 @@ function threadRowMenu(input: {
           disabled: !input.canMoveDown,
         },
       ]
-    : context.pinningSupported
-      ? [arrangeAction]
-      : [];
+    : [];
   const pin: RowMenuAction[] = context.pinningSupported
     ? [
         thread.pinnedAt != null
@@ -2225,7 +2218,7 @@ function threadRowMenu(input: {
       ]
     : [];
   const secondaryMeta: RowMenuAction[] = [
-    ...(canMarkThreadUnread(thread)
+    ...(context.doneMarkers && canMarkThreadUnread(thread)
       ? [{ id: "mark-unread", title: m(msg("Mark unread")), image: "envelope.badge" }]
       : []),
     ...(context.titleRegenerationSupported

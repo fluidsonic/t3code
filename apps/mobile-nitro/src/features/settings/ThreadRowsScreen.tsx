@@ -429,7 +429,6 @@ export function ThreadRowsScreen() {
                   {
                     thread: sample.thread,
                     wokeAt: sample.wokeAt,
-                    pinned: sample.pinned,
                     hasQueuedMessages: false,
                     timeLabel: formatCompactRelativeTime(
                       resolveThreadActivityTimestamp(sample.thread) ?? sample.thread.createdAt,
@@ -455,6 +454,7 @@ export function ThreadRowsScreen() {
                       searchQuery: "",
                       titleQuery: "",
                       rowLayout,
+                      doneMarkers: preferences.doneMarkersEnabled,
                       selected,
                     },
                   },

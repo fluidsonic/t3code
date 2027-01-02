@@ -133,7 +133,7 @@ export function GeneralScreen() {
         title={m(msg("Sidebar"))}
         footer={m(
           msg(
-            "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
+            "Show working and monitoring threads in a separate section. Threads that need your input appear above Idle.",
           ),
         )}
       >
@@ -152,6 +152,15 @@ export function GeneralScreen() {
           title={m(msg("Boring sidebar (group by project)"))}
           value={preferences.boringSidebarEnabled}
           onChange={(boringSidebarEnabled) => void savePreferences({ boringSidebarEnabled })}
+        />
+      </GroupedSection>
+      <GroupedSection
+        footer={m(msg("Mark a thread Done in the list when it finishes after you last opened it."))}
+      >
+        <ToggleRow
+          title={m(msg("Done markers"))}
+          value={preferences.doneMarkersEnabled}
+          onChange={(doneMarkersEnabled) => void savePreferences({ doneMarkersEnabled })}
         />
       </GroupedSection>
       <GroupedSection title={m(msg("New threads"))}>

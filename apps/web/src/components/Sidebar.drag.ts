@@ -2,12 +2,18 @@ import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
   resolveSidebarDropTarget,
+  sidebarHeaderGaps,
   sidebarListItemId,
   sidebarMarkerId,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
 } from "./Sidebar.logic";
+
+/** Heights at the 16px default, for a list that shows no row of that kind to measure. */
+export const SIDEBAR_CARD_HEIGHT = 72;
+export const SIDEBAR_SLIM_HEIGHT = 32;
+const SIDEBAR_HEADER_HEIGHT = 29;
 
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 const hidden = { ...stationary, scaleY: 0 };
@@ -31,7 +37,8 @@ const isShelfHeader = (item: SidebarListItem | undefined) =>
     item.marker === "settled-header");
 
 const endsSection = (item: SidebarListItem) =>
-  item.kind === "marker" && (item.marker === "pinned-divider" || isShelfHeader(item));
+  item.kind === "marker" &&
+  (item.marker === "input-header" || item.marker === "pinned-divider" || isShelfHeader(item));
 
 /**
  * The row a dragged group is over. A heading and its member rows move as one block, which can be
@@ -147,7 +154,7 @@ export function createSidebarCollisionDetection(
     );
     const boundary = args.droppableContainers
       .find((container) => container.id === dividerId)
-      ?.node.current?.querySelector(".sidebar-drag-boundary-label")
+      ?.node.current?.querySelector("[data-drag-boundary]")
       ?.getBoundingClientRect();
     let nearest: string | number | undefined;
     const liveTop = (id: string) =>
@@ -241,6 +248,7 @@ export function createSidebarSortingStrategy(input: {
     }
     const groups: Record<SidebarSection, Row[]> = {
       pinned: [],
+      input: [],
       active: [],
       working: [],
       snoozed: [],
@@ -253,14 +261,18 @@ export function createSidebarSortingStrategy(input: {
       if (item.kind === "marker") {
         if (isShelfHeader(item)) {
           const height = rects[index]?.height;
-          if (height) headerScale ??= height / 32;
+          const gaps = sidebarHeaderGaps(items, index);
+          if (height) {
+            headerScale ??=
+              height / (SIDEBAR_HEADER_HEIGHT + (gaps.above ? 4 : 0) + (gaps.below ? 4 : 0));
+          }
         }
         continue;
       }
       if (item.kind === "thread" && item.hidden) continue;
       // Rows under a group heading have their own height.
       if (item.kind === "thread" && item.group === undefined) {
-        if (item.section === "pinned" || item.section === "active" || item.section === "working")
+        if (item.section !== "snoozed" && item.section !== "settled")
           cardHeight ??= rects[index]?.height;
         else slimHeight ??= rects[index]?.height;
       }
@@ -281,9 +293,11 @@ export function createSidebarSortingStrategy(input: {
       if (!block.includes(item) && !emptied) groups[item.section].push(item);
     }
     const scale =
-      slimHeight !== undefined ? slimHeight / 36 : (headerScale ?? (cardHeight ?? 82) / 82);
-    cardHeight ??= 82 * scale;
-    slimHeight ??= 36 * scale;
+      slimHeight !== undefined
+        ? slimHeight / SIDEBAR_SLIM_HEIGHT
+        : (headerScale ?? (cardHeight ?? SIDEBAR_CARD_HEIGHT) / SIDEBAR_CARD_HEIGHT);
+    cardHeight ??= SIDEBAR_CARD_HEIGHT * scale;
+    slimHeight ??= SIDEBAR_SLIM_HEIGHT * scale;
     const group = groups[target.section];
     const order = target.section === "settled" ? input.settledOrder : target.rows;
     const ranks = new Map(order.map((key, index) => [key, index]));
@@ -325,6 +339,10 @@ export function createSidebarSortingStrategy(input: {
     };
     marker("pinned-header");
     projected.push(...groups.pinned);
+    if (groups.input.length > 0) {
+      marker("input-header");
+      projected.push(...groups.input);
+    }
     marker("pinned-divider");
     section("active");
     if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
@@ -347,17 +365,19 @@ export function createSidebarSortingStrategy(input: {
       const fallback =
         item.kind === "thread" &&
         item.group === undefined &&
-        (item.section === "pinned" || item.section === "active" || item.section === "working")
+        item.section !== "snoozed" &&
+        item.section !== "settled"
           ? cardHeight
           : slimHeight;
       const moved =
         item.kind === "thread" && item.key === active.key && active.section !== item.section;
       if (
         item.kind === "marker" &&
-        (item.marker === "pinned-header" || item.marker === "pinned-divider")
+        (item.marker === "pinned-header" ||
+          item.marker === "input-header" ||
+          item.marker === "pinned-divider")
       ) {
-        // Each boundary cancels the list's 1px gap with a negative margin.
-        return (rect?.height ?? 0) - 1;
+        return rect?.height ?? 0;
       }
       // A group drag shows no drop hints, so its placeholders keep their empty height.
       return item.kind === "marker" && item.marker.endsWith("placeholder")
@@ -374,10 +394,10 @@ export function createSidebarSortingStrategy(input: {
     const beforeShelf = rects.slice(0, firstShelf).findLast(Boolean);
     const lastRect = rects.findLast(Boolean);
     let shelfSpace =
-      shelfRect && beforeShelf && lastRect && shelfRect.top > beforeShelf.bottom + 1
+      shelfRect && beforeShelf && lastRect && shelfRect.top > beforeShelf.bottom + 0.5
         ? Math.max(
             0,
-            lastRect.bottom - rects[0].top - heights.reduce((sum, height) => sum + height + 1, -1),
+            lastRect.bottom - rects[0].top - heights.reduce((sum, height) => sum + height, 0),
           )
         : 0;
     const result = items.map(() => hidden);
@@ -390,7 +410,7 @@ export function createSidebarSortingStrategy(input: {
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];
       if (index !== undefined && rect) result[index] = offsetBy(top - rect.top);
-      top += heights[projectedIndex]! + 1;
+      top += heights[projectedIndex]!;
     }
     result[activeIndex] = stationary;
     return result;
