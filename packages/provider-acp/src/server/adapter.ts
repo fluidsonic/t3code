@@ -259,6 +259,9 @@ const sendPromptWhenIdle = Effect.fnUntraced(function* <A>(
   prompt: () => Effect.Effect<A, EffectAcpErrors.AcpError>,
   retryLimitPaused: Effect.Effect<boolean>,
   superseded: () => boolean,
+  /** The wait before resending a prompt the agent refused for now; undefined when it is final. */
+  waitToResend: (error: EffectAcpErrors.AcpError) => Effect.Effect<void> | undefined = () =>
+    undefined,
 ): Effect.fn.Return<A, EffectAcpErrors.AcpError> {
   // A Stop or a prompt-steer can land during the wait, so both are rechecked before each resend.
   const stopped = () => turn.interrupted || turn.finalized || superseded();
@@ -267,7 +270,16 @@ const sendPromptWhenIdle = Effect.fnUntraced(function* <A>(
   while (true) {
     const sent = yield* Effect.result(prompt());
     if (Result.isSuccess(sent)) return sent.success;
-    if (!isAgentBusyPromptError(sent.failure) || stopped()) return yield* sent.failure;
+    if (stopped()) return yield* sent.failure;
+    if (!isAgentBusyPromptError(sent.failure)) {
+      const wait = waitToResend(sent.failure);
+      if (wait === undefined) return yield* sent.failure;
+      yield* wait;
+      quietRetries = 0;
+      progressAt = turn.lastProgressAt;
+      if (stopped()) return yield* sent.failure;
+      continue;
+    }
     if (turn.lastProgressAt !== progressAt || (yield* retryLimitPaused)) {
       quietRetries = 0;
       progressAt = turn.lastProgressAt;
@@ -793,6 +805,11 @@ export interface AcpAdapterFlavor {
    * an in-flight reply before starting a steered prompt.
    */
   readonly promptSteerBoundary?: () => AcpPromptSteerBoundary;
+  /**
+   * Whether the agent refused a prompt only because its running prompt waits on a permission or
+   * question answer. The prompt is sent again once those answers are in, instead of failing the turn.
+   */
+  readonly promptAwaitsAnswers?: (error: EffectAcpErrors.AcpError) => boolean;
   /**
    * Native fork from an earlier turn. `nativeTurnId` reads the agent's id for a running
    * turn's prompt, which the turn keeps as its native ref; forking from that turn sends
@@ -12723,6 +12740,25 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
         });
 
+        // An agent can apply an answer after reading it and still refuse a prompt sent right
+        // behind it, so the resend also waits one retry interval.
+        const waitForAnswersBeforeResend = (error: EffectAcpErrors.AcpError) =>
+          flavor.promptAwaitsAnswers?.(error) === true
+            ? Ref.get(pendingRuntimeRequests).pipe(
+                Effect.flatMap((requests) =>
+                  Effect.forEach(
+                    requests.values(),
+                    (request) =>
+                      request.type === "approval"
+                        ? Effect.asVoid(Deferred.await(request.decision))
+                        : Effect.asVoid(Deferred.await(request.answers)),
+                    { discard: true },
+                  ),
+                ),
+                Effect.andThen(Effect.sleep(ACP_BUSY_PROMPT_RETRY_INTERVAL)),
+              )
+            : undefined;
+
         /** Follows a turn's `session/prompt`; a prompt-steer's prompt supersedes the one before. */
         const followPrompt = (
           context: ActiveAcpTurn,
@@ -13657,6 +13693,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       () => runtime.prompt({ prompt: promptParts!.prompt }, promptOptions),
                       busyRetryLimitPaused(context),
                       superseded,
+                      waitForAnswersBeforeResend,
                     )
                   : Deferred.succeed(context.promptDispatched, undefined).pipe(
                       Effect.andThen(compactSession.compact(runtime, requestedSessionId)),
@@ -13949,6 +13986,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                           ),
                         busyRetryLimitPaused(context),
                         superseded,
+                        waitForAnswersBeforeResend,
                       ).pipe(
                         Effect.tapError(() =>
                           trackSteer && context.steerBoundary !== undefined && superseded()
