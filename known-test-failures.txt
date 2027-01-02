@@ -12,3 +12,4 @@ getThreadRecords filters a message's current run and first user_message item thr
 stops a job the CLI detached before a poll saw it when the session closes
 preserves stdin, large output, env, cwd, literal args and additional descriptors
 stops detached MCP helpers (scope missing: false)
+reports error for an incompatible PATH agy and recovers after an in-place upgrade
