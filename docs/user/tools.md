@@ -26,6 +26,8 @@ A missing host variable skips the server. Check the server log and [service envi
 
 For OAuth choose **Sign in** and finish in the browser. If registration is required, enter **OAuth client** in Settings. For sign-in managed by an individual agent, leave the server in that agent's own config.
 
+Each thread has a private folder at `${T3CODE_THREAD_STATE_DIR}` for what its tools keep, such as a signed-in browser profile: `"args": ["@playwright/mcp@latest", "--user-data-dir", "${T3CODE_THREAD_STATE_DIR}/browser"]`. For a server from an agent's own config, set a provider environment variable such as `PLAYWRIGHT_MCP_USER_DATA_DIR` to `${T3CODE_THREAD_STATE_DIR}/browser` (not for Cursor or OpenCode). T3 Code deletes the folder when the thread is settled, archived, deleted or moved to another machine. Subagents share it; delegated tasks and forks get their own. Other agents on the machine can read it, so use a limited login for sensitive accounts.
+
 These servers come on top of the ones each agent loads from its own config, which T3 Code never
 edits. Claude, Codex, Grok Build, OpenCode, GitHub Copilot and the ACP agents (such as Kiro and Antigravity) get
 them. An ACP agent that doesn't support URL servers gets only the command ones, plus the servers
